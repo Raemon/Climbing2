@@ -11,7 +11,7 @@ def climber(muscle=.6,lean=.5,extra=1):
     if extra:
         for S in'lr':
             s.add(f'armslegs/{S}-lowerarm-muscle-incr',.55*extra).add(f'armslegs/{S}-upperarm-shoulder-muscle-incr',.35*extra).add(f'armslegs/{S}-upperarm-muscle-incr',.25*extra)
-            s.add(f'armslegs/{S}-hand-fingers-diameter-incr',.35)
+            s.add(f'armslegs/{S}-hand-fingers-diameter-incr',.12)
             s.add(f'armslegs/{S}-upperleg-muscle-incr',.15*extra).add(f'armslegs/{S}-lowerleg-muscle-incr',.3*extra)
         s.add('torso/torso-vshape-incr',.3*extra).add('torso/torso-muscle-dorsi-incr',.45*extra).add('stomach/stomach-tone-incr',.6*extra).add('torso/torso-muscle-pectoral-incr',.1*extra)
     return s.v

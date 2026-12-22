@@ -72,7 +72,7 @@ export class Player {
     for (const o of holdsNear(sh.y)) {
       if (o.type !== 'ledge' && o.type !== 'bar' && (Math.abs(o.p.y - sh.y) > 1.5 || Math.abs(o.p.x - sh.x) > 1.7 || Math.abs(o.p.z - sh.z) > 1.7)) continue;
       if (this.leapY > -99 && this.vel.y > 0 && (o.drain > 0.06 || o.p.y < this.leapY + 0.8) && o.n.lengthSq()) continue;   // still rising: hold out for something good
-      if (o === h.hold && o.type !== 'ledge') continue;
+      if (o === h.hold && o.type !== 'ledge' || o.solo && other.hold === o) continue;
       if (!o.active || (o === h.last && this.clock - h.lastT < 0.5)) continue;
       const w = Math.max(0, o.hw - 0.06), s0 = clamp(sh.clone().sub(o.p).dot(o.t), -w, w), lo = -w, hi = w;
       // closest point of the hold's segment to the view ray
@@ -308,7 +308,7 @@ export class Player {
       if (floor > prefer - 0.22) offer(sideU(f), floor, this.plane + 0.24, 1, null, true);
       offer(sideU(f), low, this.plane, 0.1, null, false);
       for (const h of holdsNear(prefer)) {
-        if (!h.active || h.depth === undefined || Math.abs(h.p.y - prefer) > 0.55 || Math.abs(h.p.x - S.x) > 1.2 || Math.abs(h.p.z - S.z) > 1.2 || h.n.dot(N) < 0.9 || h.p.y < floor + 0.05) continue;
+        if (!h.active || h.kind !== 'lip' || Math.abs(h.p.y - prefer) > 0.55 || Math.abs(h.p.x - S.x) > 1.2 || Math.abs(h.p.z - S.z) > 1.2 || h.n.dot(N) < 0.9 || h.p.y < floor + 0.05) continue;
         const hu = h.p.dot(T), w = Math.max(0, h.hw - 0.04), fu = clamp(sideU(f), hu - w, hu + w); offer(fu, h.p.y, h.p.dot(N) - Math.min(0.035, h.depth * 0.5), clamp(h.depth / 0.11, 0.35, 1), h, false);
       }
     }

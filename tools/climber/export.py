@@ -5,7 +5,7 @@ palm=np.zeros(len(P));armt=np.zeros(len(P))
 for s in'LR':
     pn,_=PALM[s];w=wt('hand'+s,*[f'f{i}{j}{s}' for i in range(1,6) for j in range(1,4)]);fg=wt(*[f'f{i}{j}{s}' for i in range(1,6) for j in range(1,4)])
     palm+=np.clip(w*ss(-.35,.45,N@pn)*.9+fg*.45,0,1)
-    t,*_=seg(R('lowerarm01.'+s),R('wrist.'+s));armt=np.where(wt('farm1'+s,'farm2'+s,'hand'+s,'uarm2'+s)>.3,np.clip(t,0,1.25),armt)
+    t,*_=seg(R('lowerarm01.'+s),R('wrist.'+s));armt=np.where(wt(*FA(s),'hand'+s,'uarm3'+s)>.3,np.clip(t,0,1.25),armt)
 for s in'LR': armt=np.where(wt('hand'+s,*[f'f{i}{j}{s}' for i in range(1,6) for j in range(1,4)])>.62,np.maximum(armt,1.0),armt)
 armt=np.where(wt('head')>.55,-1,armt)
 parts=[dict(P=P,F=F[BODYF],AUV=AUV[BODYF],W=PW,D=D,g=fld,mat=0,ids=top2,iw=tw*np.clip(tot,0,1)[:,None],k=palm,a=armt)]
@@ -33,9 +33,14 @@ bones=[];src={'pelvis':'root','spine1':'spine05','spine2':'spine04','chest':'spi
 def srcname(b):
     if b in src: return src[b]
     s=b[-1];n=b[:-1]
-    return {'clav':'clavicle','uarm1':'upperarm01','uarm2':'upperarm02','farm1':'lowerarm01','farm2':'lowerarm02','hand':'wrist','thigh1':'upperleg01','thigh2':'upperleg02','shin1':'lowerleg01','shin2':'lowerleg02','foot':'foot','toe':'toe1-1'}.get(n,f'finger{n[1]}-{n[2]}')+'.'+s
+    return {'clav':'clavicle','hand':'wrist','thigh1':'upperleg01','thigh2':'upperleg02','shin1':'lowerleg01','shin2':'lowerleg02','foot':'foot','toe':'toe1-1'}.get(n,f'finger{n[1]}-{n[2]}')+'.'+s
+def pivot(b):
+    if b[:4] in TW:
+        a,e=(('upperarm01.','lowerarm01.') if b[:4]=='uarm' else ('lowerarm01.','wrist.'));A0,E0=R(a+b[-1]),R(e+b[-1]);return A0+(E0-A0)*(0 if b[4]=='1' else TW[b[:4]][int(b[4])-1])
+    if b[:3]=='toe': return (R('toe1-1.'+b[-1])+R('toe3-1.'+b[-1]))/2
+    return R(srcname(b))
 rnd=lambda v:[round(float(x),5) for x in v]
-head_=dict(verts=len(Pa),faces=len(Fa),uvs=len(Ua),lo=rnd(lo),hi=rnd(hi),flexScale=float(dm),uvScale=1/16384,bones=[[b,rnd(R(srcname(b)) if b!='toeR' and b!='toeL' else (R('toe1-1.'+b[-1])+R('toe3-1.'+b[-1]))/2)] for b in BONES],groups=GROUPS,
+head_=dict(verts=len(Pa),faces=len(Fa),uvs=len(Ua),lo=rnd(lo),hi=rnd(hi),flexScale=float(dm),uvScale=1/16384,bones=[[b,rnd(pivot(b))] for b in BONES],twist=TW,groups=GROUPS,
  joints={**{f'tip{i}{s}':rnd(J[f'finger{i}-3.{s}____tail']) for i in range(1,6) for s in'LR'},**{f'shoulder{s}':rnd(R('upperarm01.'+s)) for s in'LR'},**{f'eye{s}':rnd(R('eye.'+s)) for s in'LR'}},palm={s:rnd(PALM[s][0]) for s in'LR'},thumb={s:rnd(PALM[s][1]) for s in'LR'})
 off=0;blob=b'';head_['arrays']={}
 for k,v in arr.items():

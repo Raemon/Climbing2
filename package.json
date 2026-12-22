@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "npx --yes serve .",
-    "test": "node --no-warnings test/route.mjs"
+    "test": "node --no-warnings test/route.mjs && node --no-warnings test/hands.mjs 3"
   },
   "devDependencies": {
     "three": "0.169.0"

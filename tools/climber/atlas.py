@@ -22,7 +22,7 @@ for fi in np.where(left)[0]:
         c=rv.get(key(P[F[fi,k]]))
         if c: err[nm].append(min(np.abs(np.array(c)-q[fi,k]).max(1)))
 print({k:(len(v),np.median(v),np.percentile(v,95)) for k,v in err.items()})
-armw=wt('uarm1L','uarm2L','farm1L','farm2L','uarm1R','uarm2R','farm1R','farm2R')[F].mean(1);legw_=wt('thigh1L','thigh2L','shin1L','shin2L','thigh1R','thigh2R','shin1R','shin2R')[F].mean(1)
+armw=wt(*UA('L'),*UA('R'),*FA('L'),*FA('R'))[F].mean(1);legw_=wt('thigh1L','thigh2L','shin1L','shin2L','thigh1R','thigh2R','shin1R','shin2R')[F].mean(1)
 chart=np.where(hand,0,np.where(head,4,np.where(foot,3,np.where(armw>.5,1,np.where(legw_>.5,3,2)))));chart[foot]=5
 use=BODYF
 def density(c):

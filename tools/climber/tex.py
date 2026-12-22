@@ -64,7 +64,7 @@ vein*=np.where(handc,ss(.05,.45,dors),1.)
 ten=np.zeros(len(X))
 for i in range(1,5): ten=np.maximum(ten,curve([Wr*.8+MCP[i]*.2-palmN*.013,(Wr+MCP[i])/2-palmN*.015,MCP[i]-palmN*.013],.0028,handc))
 ten=np.maximum(ten,curve([fa(1.0,20,.026),MCP[0]*.4+JF[0][1]*.6-palmN*.006,JF[0][1]-palmN*.006],.0028,handc)*.9)
-H_+=.0009*ten*ss(.1,.5,dors)
+H_+=.0006*ten*ss(.1,.5,dors)
 # wrist flexor tendons
 for a in(-78,-96): H_+=.0009*curve([fa(1.02,a,.028),fa(.86,a,.030),fa(.70,a,.036)],.0026,arm)*(1-0*X[:,0])
 # knuckle creases, joint wrinkles and nails
@@ -79,7 +79,7 @@ for i in range(5):
 red+=.5*np.exp(-(np.linalg.norm(X-(El-fd*.02),axis=1)/.035)**2)*armc
 # grooves that separate the muscle bellies
 def G_(pts,rad,dep,sel): 
-    global H_;H_-=dep*1.7*curve(pts,rad*1.9,sel,soft=True)
+    global H_;H_-=dep*.85*curve(pts,rad*2.1,sel,soft=True)
 G_([ua(.22,74,.05),ua(.45,82),ua(.70,78),ua(.92,62)],.0075,.0016,armc);G_([ua(.35,-82),ua(.60,-86),ua(.86,-74)],.0075,.0015,armc);G_([ua(.02,40,.06),ua(.24,52,.055),ua(.42,72,.05)],.006,.0013,armc)
 G_([fa(.02,-30,.045),fa(.22,-40),fa(.45,-32),fa(.66,-18)],.0065,.0013,armc);G_([fa(.05,70,.045),fa(.30,78),fa(.60,66)],.0060,.0011,armc);G_([fa(.05,120,.045),fa(.35,128),fa(.65,120)],.0055,.0008,armc)
 G_([ua(.30,176,.05),ua(.55,180,.05),ua(.80,178,.045)],.0065,.0012,armc)                          # between the triceps heads
@@ -88,9 +88,9 @@ bodyc=(C==2)|(C==1);cavi=np.zeros(len(X));Bk=P[(N[:,2]<-.05)&(P[:,0]<.02)&(P[:,1
 def on(x_,y_,S=Bk):
     d=(S[:,0]-x_)**2+(S[:,1]-y_)**2;i=np.argsort(d)[:4];w_=1/(d[i]+1e-6);return np.array([x_,y_,(S[i,2]*w_).sum()/w_.sum()])
 def gr(pts,rad,dep,S=Bk,sel=None):
-    global H_,cavi;c_=curve([on(*q_,S) for q_ in pts] if S is not None else pts,rad*2.3,bodyc if sel is None else sel,soft=True);H_-=dep*1.35*c_;cavi=cavi+(1-cavi)*c_*min(1,dep/.0032)*.6
+    global H_,cavi;c_=curve([on(*q_,S) for q_ in pts] if S is not None else pts,rad*2.3,bodyc if sel is None else sel,soft=True);H_-=dep*.80*c_;cavi=cavi+(1-cavi)*c_*min(1,dep/.0032)*.6
 def sw(x_,y_,r_,h_,S=Bk):
-    global H_;d=np.linalg.norm(X-on(x_,y_,S),axis=1);H_+=h_*np.exp(-(d/r_)**2)*bodyc
+    global H_;d=np.linalg.norm(X-on(x_,y_,S),axis=1);H_+=.6*h_*np.exp(-(d/r_)**2)*bodyc
 gr([(0,1.03),(0,1.15),(0,1.28),(0,1.40),(0,1.50)],.0085,.0040)
 gr([(0,1.165),(-.030,1.24),(-.058,1.31),(-.078,1.365)],.0075,.0030)
 gr([(-.070,1.368),(-.115,1.392),(-.160,1.418),(-.205,1.440)],.0080,.0034)
@@ -137,8 +137,8 @@ l=lum(col);med={c:np.median(col[C==c],0) for c in range(6) if(C==c).any()};tone=
 med[4]=np.median(col[(C==4)&(X[:,1]<1.60)],0);tone=tone*.88+lum(tone)*.12
 for c,mv in med.items(): base[C==c]*=(tone/mv)**(.9 if c in(3,5) else .95)
 base=base*(1.0+.05*(fbm(X*28,3,30)-.45)[:,None])
-base*=1-np.clip(red,0,1)[:,None]*np.array([.02,.16,.17]);base*=1-(vein**1.5)[:,None]*np.array([.13,.055,.02]);base*=1-np.clip(cre,0,1)[:,None]*np.array([.12,.2,.2])
-base*=1-np.exp(-(cell/.16)**2)[:,None]*.05;base*=1-cavi[:,None]*np.array([.07,.10,.11])
+base*=1-np.clip(red,0,1)[:,None]*np.array([.02,.16,.17]);base*=1-(vein**1.5)[:,None]*np.array([.06,.022,.0]);base*=1-np.clip(cre,0,1)[:,None]*np.array([.12,.2,.2])
+base*=1-np.exp(-(cell/.16)**2)[:,None]*.05;base*=1-cavi[:,None]*np.array([.04,.06,.065])
 tan=ss(-.2,.9,-(NN@palmN))*(handc|armc);base*=1-tan[:,None]*np.array([.03,.055,.07]);pal=ss(.1,.6,NN@palmN)*handc;base=base*(1-pal[:,None]*.35)+pal[:,None]*.35*np.array([.74,.50,.40])*np.clip(l/np.median(l[handc]),.75,1.2)[:,None]
 tp_=tape[:,None];base=base*(1-tp_)+tp_*np.array([.86,.84,.79])*(.86+.22*noise(X*900,50)[:,None])
 def dil(img,m,it=14):
