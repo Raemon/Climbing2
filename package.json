@@ -1,0 +1,12 @@
+{
+  "name": "chalkline",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx --yes serve .",
+    "test": "node --no-warnings test/route.mjs"
+  },
+  "devDependencies": {
+    "three": "0.169.0"
+  }
+}
