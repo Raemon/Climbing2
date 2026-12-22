@@ -259,7 +259,7 @@ camera.position.copy(course.eye(0)); camera.lookAt(course.look); renderer.setRen
 await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 12000))]); progress(0.97);
 renderer.setRenderTarget(null); frame(0.016); post.render(); progress(1);
 $('load').hidden = true; $('go').disabled = false; $('go').textContent = 'Start climbing'; show('title');
-await new Promise(r => window.claude?.hot?.ready ? window.claude.hot.ready(d => { if (d?.playing && (d.course ?? 'undefined') === course.key('')) { restore(d); S.mode = 'pause'; show('pause'); } r(); }) : r());
+await new Promise(r => window.claude?.hot?.ready ? window.claude.hot.ready(d => { if (d?.playing && d.course === course.key('')) { restore(d); S.mode = 'pause'; show('pause'); } r(); }) : r());
 
 let then = performance.now(), slow = 0, seen = 0;
 const loop = now => {

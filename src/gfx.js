@@ -307,7 +307,7 @@ export function makePost(renderer, scene, camera) {
     new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader, uniforms, toneMapped, depthTest: false, depthWrite: false }));
   const nr = { value: camera.near }, fr = { value: camera.far }, tD = { value: depthTexture };
   const ao = quad(`varying vec2 u;${DEPTH}uniform vec2 f;uniform vec2 px;
-    vec3 P(vec2 p){float d=lin(p);return vec3((p*2.-1.)*f*d,-d);}
+    vec3 P(vec2 p){vec2 z=vec2(textureSize(tD,0));p=(floor(p*z+.01)+.5)/z;float d=lin(p);return vec3((p*2.-1.)*f*d,-d);}      // half-size pixels fall between depth texels: always pick the same side
     void main(){vec3 p=P(u);float occ=0.;if(-p.z<70.){
       vec3 a=P(u+vec2(px.x,0.))-p,a2=p-P(u-vec2(px.x,0.)),b=P(u+vec2(0.,px.y))-p,b2=p-P(u-vec2(0.,px.y));
       vec3 N=normalize(cross(abs(a.z)<abs(a2.z)?a:a2,abs(b.z)<abs(b2.z)?b:b2));

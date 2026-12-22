@@ -1,6 +1,8 @@
 # Chalkline
 
-A parkour and climbing game for the browser, built with Three.js. Run the ruins, then climb them one hand at a time and ring the bell above the clouds.
+A parkour and climbing game for the browser, built with Three.js. Climb a mountain temple, one hand at a time, and ring the bell at the top. Every tower is new; the ruins, a course made by hand, are there too.
+
+Each tower has a name of two words, shown on the title screen. Type a friend's name to climb the same tower, or open the page with `#tower-amber-crane` at the end of the address. `#ruins` opens the ruins.
 
 ## Play
 
@@ -18,7 +20,7 @@ Gamepads (triggers are the hands) and touch screens work too.
 
 There is no build step. Serve the folder with any static server, for example `npm start`.
 
-`npm install && npm test` sends a bot up the whole course using only player inputs. It fails if any section cannot be finished, if an arm stretches past human reach, or if a hand floats off its hold. A second check poses the drawn hand on every kind of hold and fails if skin sinks into the stone.
+`npm install && npm test` sends a bot up the ruins and up eight towers, from the first step to the bell, using only player inputs. `node test/route.mjs towers 30` tries thirty more. It fails if any section cannot be finished, if an arm stretches past human reach, or if a hand floats off its hold. A second check poses the drawn hand on every kind of hold and fails if skin sinks into the stone.
 
 ## How it works
 
@@ -30,7 +32,11 @@ There is no build step. Serve the folder with any static server, for example `np
 | `src/body.js` | Loads and smooths the climber mesh; skin, cloth, veins and muscle contraction |
 | `src/brickwall.js` | Lays each brick, then reads the holds off the result |
 | `src/world.js` | The registry of solids and holds, and how each kind of hold is graded for grip and stamina |
-| `src/level.js` | The course and its scenery |
+| `src/level.js` | Picks the course and the seed |
+| `src/tower.js` | Lays out a temple tower from its name, and proves each climb against the climber's reach and stamina before it is used |
+| `src/temple.js`, `src/mason.js` | What the tower looks like, and the stone-by-stone modelling it is made with |
+| `src/ruins.js` | The ruins and their scenery |
+| `src/kit.js` | Rock, columns, cloth, pines and grass that both courses share |
 | `src/gfx.js` | Sky, clouds, rock, shadows and post-processing |
 | `src/audio.js` | Synthesised sound |
 | `src/main.js` | Input, camera, HUD and the frame loop |
