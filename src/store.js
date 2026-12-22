@@ -3,10 +3,18 @@ const address = key => 'chalkline.' + key;
 
 export const store = {
   get(key, fallback) {
-    try { return JSON.parse(localStorage.getItem(address(key))) ?? fallback; } catch { return fallback; }
+    try {
+      return JSON.parse(localStorage.getItem(address(key))) ?? fallback;
+    } catch {
+      return fallback;
+    }
   },
 
   set(key, value) {
-    try { localStorage.setItem(address(key), JSON.stringify(value)); } catch { /* storage off */ }
+    try {
+      localStorage.setItem(address(key), JSON.stringify(value));
+    } catch {
+      /* storage off */
+    }
   },
 };

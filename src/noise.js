@@ -17,13 +17,27 @@ export const hash = (x, y, z) => {
 };
 
 export function noise3(x, y, z) {
-  const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z);
-  let u = x - X, v = y - Y, w = z - Z;
-  u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
+  const X = Math.floor(x),
+    Y = Math.floor(y),
+    Z = Math.floor(z);
+  let u = x - X,
+    v = y - Y,
+    w = z - Z;
+  u = u * u * (3 - 2 * u);
+  v = v * v * (3 - 2 * v);
+  w = w * w * (3 - 2 * w);
   return mix(
     mix(mix(hash(X, Y, Z), hash(X + 1, Y, Z), u), mix(hash(X, Y + 1, Z), hash(X + 1, Y + 1, Z), u), v),
-    mix(mix(hash(X, Y, Z + 1), hash(X + 1, Y, Z + 1), u), mix(hash(X, Y + 1, Z + 1), hash(X + 1, Y + 1, Z + 1), u), v), w);
+    mix(
+      mix(hash(X, Y, Z + 1), hash(X + 1, Y, Z + 1), u),
+      mix(hash(X, Y + 1, Z + 1), hash(X + 1, Y + 1, Z + 1), u),
+      v,
+    ),
+    w,
+  );
 }
 
 export const fbm = (x, y, z) =>
-  noise3(x, y, z) * 0.55 + noise3(x * 2.1, y * 2.1, z * 2.1) * 0.28 + noise3(x * 4.3, y * 4.3, z * 4.3) * 0.17;
+  noise3(x, y, z) * 0.55 +
+  noise3(x * 2.1, y * 2.1, z * 2.1) * 0.28 +
+  noise3(x * 4.3, y * 4.3, z * 4.3) * 0.17;
