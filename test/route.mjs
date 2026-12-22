@@ -1,14 +1,21 @@
-// Climbs the whole course through the public inputs only (move, look, jump, grip), with no rendering.
-// node test/route.mjs        every section
-// node test/route.mjs 3      one section
+// Climbs both courses through the public inputs only (move, look, jump, grip), with no rendering.
+// node test/route.mjs                  every section of the ruins, then a few temple towers from the causeway to the bell
+// node test/route.mjs 3                one section of the ruins
+// node test/route.mjs tower a-seed 4   one tower, or one beat of it
+// node test/route.mjs towers 30        that many new towers
 import './three-hook.mjs';
-import { spawnSync } from 'node:child_process';
-if (process.argv[2] === undefined) {
-  let bad = 0; for (let i = 0; i < 7; i++) { const r = spawnSync(process.execPath, ['--no-warnings', new URL(import.meta.url).pathname, String(i)], { encoding: 'utf8' }); process.stdout.write(r.stdout + (r.status ? r.stderr : '')); if (r.status) bad++; }
-  console.log(bad ? `${bad} section(s) failed` : 'The bell can be rung.'); process.exit(bad ? 1 : 0);
+import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
+const [what, seed, only] = process.argv.slice(2), TOWERS = ['amber-crane', 'misty-stair', 'iron-heron', 'dawn-bell', 'quiet-ladder', 'salt-dragon', 'pale-lantern', 'old-moon'];
+if (what === undefined || what === 'towers') {
+  const jobs = [...what ? [] : Array(7).keys(), ...what ? Array.from({ length: +seed || 20 }, (_, i) => `${i}-of-many`) : TOWERS].map(j => typeof j === 'number' ? [String(j)] : ['tower', j]), out = []; let bad = 0, next = 0;
+  const one = async () => { while (next < jobs.length) { const i = next++, r = await new Promise(done => { const p = spawn(process.execPath, ['--no-warnings', new URL(import.meta.url).pathname, ...jobs[i]]); let o = '', e = ''; p.stdout.on('data', d => (o += d)); p.stderr.on('data', d => (e += d)); p.on('close', c => done([c, o, e])); }); if (r[0]) bad++; out[i] = r[1] + (r[0] ? r[2] : ''); } };
+  await Promise.all(Array.from({ length: Math.max(2, availableParallelism()) }, one)); process.stdout.write(out.join(''));
+  console.log(bad ? `${bad} of ${jobs.length} failed` : 'Every bell can be rung.'); process.exit(bad ? 1 : 0);
 }
-const {Player}=await import('../src/player.js');const {holds,checkpoints,walls}=await import('../src/level.js');
-const seg=+process.argv[2]||0;let falls=0,fin=false,log=[],reason='';
+globalThis.chalkline = { course: what === 'tower' ? 'tower' : 'ruins', seed };
+const {Player}=await import('../src/player.js');const {boxes,holds,checkpoints,walls,plan,course}=await import('../src/level.js');
+const TOWER=what==='tower',seg=TOWER?+(only??0):+what||0;let falls=0,fin=false,log=[],reason='';
 const P=new Player((e,d)=>{if(e==='fall'){falls++;log.push('FALL @'+P.pos.toArray().map(v=>v.toFixed(1))+' last '+reason);P.respawn();dead=true}if(e==='finish')fin=true;if(e==='checkpoint')log.push('cp'+d.i+' t='+P.clock.toFixed(1));if(e==='release'&&d.why==='slip')log.push('slip y='+P.pos.y.toFixed(1))});
 let dead=false;P.cp=seg;P.respawn();
 const I={mx:0,mz:0,jump:false,jumpHeld:false,sprint:true,slide:false,grip:[false,false]};
@@ -22,12 +29,14 @@ const poseTick=()=>{PO.update(1/60,P,P.pos,{});P.hands.forEach((h,i)=>{const A=P
 let nh=0;const stats={maxArm:0,feetOn:0,n:0,moves:0,tMove:0};
 const watch=()=>{if(!P.onWall)return;for(const h of P.hands)if(h.hold&&h.arrive<=0){const d=P.shoulder(h.side).distanceTo(h.point);if(d>stats.maxArm)stats.maxArm=d}stats.n++;stats.feetOn+=P.feet.filter(f=>f.on||f.step).length/2};
 const tick=()=>{step();watch()};
-const tryHand=(i,h,secs)=>{const t0=P.clock;I.grip[i]=false;tick();tick();let t=secs*120;
-  while(t-->0&&!dead){const w=Math.max(-h.hw+.07,Math.min(h.hw-.07,P.shoulder(i).sub(h.p).dot(h.t)));const a=h.p.clone().addScaledVector(h.t,h.hw>.1?w:0);face(a.x,a.z,a.y);
+const tryHand=(i,h,secs,at)=>{const t0=P.clock;I.grip[i]=false;tick();tick();let t=secs*120;
+  while(t-->0&&!dead){let w=Math.max(-h.hw+.07,Math.min(h.hw-.07,P.shoulder(i).sub(h.p).dot(h.t)));if(at)w=at;const a=h.p.clone().addScaledVector(h.t,h.hw>.1?w:0);for(let k=0;k<(TOWER?4:1);k++)face(a.x,a.z,a.y);       // turning the head moves the eyes, so aim again
    if(P.hands[i].reach||P.hands[i].hold===h){tick();if(P.hands[i].hold===h&&P.hands[i].arrive<=0){stats.moves++;stats.tMove+=P.clock-t0;return true}continue}
-   I.grip[i]=P.hands[i].target===h;tick()}
+   {const q=P.hands[i].hold;if(TOWER&&q&&q!==h&&!q.key&&q.p.distanceTo(h.p)<.42&&q.drain<.3){while(P.hands[i].arrive>0&&!dead)tick();if(P.hands[i].hold===q)return true}}      // the brick next to it will do, as it would for a person
+   I.grip[i]=P.hands[i].target===h&&!(P.hands[i].held&&P.hands[i].want);tick()}
   I.grip[i]=false;return false};
-const reachFor=(h,secs=1.4)=>{const i=nh;reason='hold '+h.type+' y'+h.p.y.toFixed(2);if(tryHand(i,h,secs)){nh=1-i;return true}if(dead)return false;
+const reachFor=(h,secs=1.4,at)=>{const i=nh;reason='hold '+h.type+' y'+h.p.y.toFixed(2);if(tryHand(i,h,secs,at)){nh=1-i;return true}if(dead)return false;
+  if(process.env.V>1){const j=P.hands[1-i],rel=q=>q.clone().sub(P.mid()),T=P.T,f=q=>[rel(q).dot(T).toFixed(2),rel(q).y.toFixed(2),rel(q).dot(P.N).toFixed(2)].join();console.log('   short',i?'R':'L','to',h.type,h.grip??'',f(h.p),'hw',h.hw.toFixed(2),'from',P.hands[i].hold?f(P.hands[i].point):'-','anchor',j.hold?f(j.point):'-','plan',!!P.plan(i,h.p.clone().addScaledVector(h.t,Math.max(-h.hw+.07,Math.min(h.hw-.07,P.shoulder(i).sub(h.p).dot(h.t)))),h),'sees',P.hands[i].target?f(P.hands[i].target.p)+' '+P.hands[i].target.type:'-','str',P.hands.map(q=>q.strength.toFixed(2)).join())}
   // the other hand may be better placed, if this one can go back on
   const back=P.hands[1-i].hold;if(!back){log.push('MISS '+reason);return false}log.push('match y'+back.p.y.toFixed(1));if(tryHand(i,back,2)){if(tryHand(1-i,h,secs)){nh=i;return true}}
   // failing that, a brick in between
@@ -50,8 +59,32 @@ const S=[
 ()=>{nh=1;run(88,-15.3,.2);if(!climb(R(2,0,14)))return;I.grip=[true,true];const k=R(2,14,15)[0];dyno(k[0],k[1]);if(climb(R(2,15,17))&&reachFor(ledge(26,'z')))topout();run(81,-23.5,.5)},
 ()=>{jumpTo(78.3,-24,71.8,-24.2);jumpTo(70.3,-24.6,63.8,-25.8);jumpTo(62.3,-25.6,56.3,-24);run(56.6,-24)},
 ()=>{run(55.7,-24,.25);if(!climb(R(3,0,15)))return;const k=R(3,15,16)[0];dyno(k[0],k[1]);if(climb(R(3,16,25))&&reachFor(ledge(44,'x')))topout();run(49.5,-24,.4);face(48.5,-24,45.6);step(5);I.grip=[true,true];step(60)}];
-dead=false;S[seg]();step(10);
-const ok=!dead&&(seg===6?fin:P.cp===seg+1);console.log((ok?'PASS':'FAIL'),'zone',seg,'pos',P.pos.toArray().map(v=>v.toFixed(1)).join(),'time',P.clock.toFixed(1),'arm max',stats.maxArm.toFixed(3),'feet on',(100*stats.feetOn/Math.max(1,stats.n)).toFixed(0)+'%','s/move',(stats.tMove/Math.max(1,stats.moves)).toFixed(2),'|',log.join(' ; '));
+// ---- the tower says what its line is, one list of moves per checkpoint; this follows it with the same inputs
+const find=({key:[u,y]},near)=>holds.filter(h=>h.key&&h.key[0]===u&&h.key[1]===y).sort((a,b)=>a.p.distanceTo(near)-b.p.distanceTo(near))[0];
+const topAt=(x,z)=>Math.max(...boxes.filter(b=>x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1&&b.y1<P.pos.y+1.6).map(b=>b.y1));
+// in the air: steer towards the speed that would land on the target
+const fly=(x,z,k=400)=>{const y=topAt(x,z),f0=P.forward();while(k--&&!dead&&(!P.ground||P.mantle)){const t=Math.max(.15,(P.vel.y+Math.sqrt(Math.max(0,P.vel.y**2+34*(P.pos.y-y))))/17),c=v=>Math.max(-1,Math.min(1,v)),f=P.forward(),r=P.right(),ax=((x-P.pos.x)/t-P.vel.x)/1.5,az=((z-P.pos.z)/t-P.vel.z)/1.5;I.mz=c(ax*f.x+az*f.z);I.mx=c(ax*r.x+az*r.z);step()}I.mz=I.mx=0};
+const hop=(ex,ez,x,z)=>{reason='jump to '+x.toFixed(1)+','+z.toFixed(1);const l=Math.hypot(x-ex,z-ez),dx=(x-ex)/l,dz=(z-ez)/l;if((ex-P.pos.x)*dx+(ez-P.pos.z)*dz<1.4)run(ex-dx*1.7,ez-dz*1.7,.3);run(ex,ez,.25);face(x,z);I.mz=1;I.jump=I.jumpHeld=true;step(3);fly(x,z);I.jumpHeld=false};
+const ACT={
+ run:a=>run(...a.to,.4),
+ jump:a=>hop(...a.from,...a.to),
+ slide:a=>{reason='slide';run(...a.from,.4);face(...a.to);I.mz=1;const s0=P.pos.clone(),L=(p)=>(p[0]-a.from[0])*(a.to[0]-a.from[0])+(p[1]-a.from[1])*(a.to[1]-a.from[1]),end=L(a.past);step(30);I.slide=true;let k=300;while(k--&&L([P.pos.x,P.pos.z])<end&&!dead){face(...a.to);step()}I.slide=false;I.mz=0;step(12)},
+ climb:a=>{run(...a.stand,.2);const hs=a.line.map(m=>find(m,P.pos));reason='foot of the climb';face(...a.wall);nh=a.line[0].hand;for(let i=0;i<hs.length;i++){if(!hs[i])throw 'no hold '+a.line[i].key;if(a.line[i].dyno){jumpUp(hs[i]);if(!P.climbing)return false;for(const k of [0,1])if(P.hands[k].hold!==hs[i]&&P.hands[1-k].hold===hs[i])tryHand(k,hs[i],1.6);continue}if(a.line[i].hand!==2)nh=a.line[i].hand;if(!reachFor(hs[i],1.6,a.line[i].at))return false}return true},
+ top:a=>{const n={S:'z',N:'z',E:'x',W:'x'}[a.n],s='SE'.includes(a.n)?1:-1,h=holds.filter(h=>h.type==='ledge'&&Math.abs(h.p.y-a.y)<.05&&h.n[n]===s).sort((x,y)=>x.p.distanceTo(P.pos)-y.p.distanceTo(P.pos))[0];if(!reachFor(h))return false;topout();return true},
+ drop:a=>{I.grip=[false,false];step(4);let k=200;while(k--&&!P.ground&&!dead)step();run(...a.to,.4);return true},
+ wallrun:a=>{reason='wallrun';run(...a.run,.4);run(...a.from,.3);face(...a.aim);const d=[a.aim[0]-a.from[0],a.aim[1]-a.from[1]],l=Math.hypot(...d),along=q=>(q[0]*d[0]+q[1]*d[1])/l,end=along(a.leave);I.mz=1;I.jump=I.jumpHeld=true;step(5);let k=500,w=false;while(k--&&!P.ground&&!dead){if(P.wall)w=true;if(w&&P.wall&&along([P.pos.x,P.pos.z])>end){I.jump=true;step(2);fly(...a.to);break}step()}log.push('wallrun '+w);I.jumpHeld=false;I.mz=0;run(...a.to,.5)},
+ poles:a=>{reason='poles';const d=[a.to[0]-a.from[0],a.to[1]-a.from[1]],l=Math.hypot(...d),along=q=>(q[0]*d[0]+q[1]*d[1])/l,yaw=Math.atan2(-d[0],-d[1]);run(a.from[0]-d[0]/l*3,a.from[1]-d[1]/l*3,.4);run(...a.from,.3);face(...a.bars[0]);I.mz=1;I.jump=I.jumpHeld=true;step(4);
+  for(const b of a.bars){I.grip=[true,true];const at=along(b);let k=200;while(k--&&!P.hands.some(h=>h.hold&&Math.abs(along([h.hold.p.x,h.hold.p.z])-at)<.3)&&!dead){face(...b,P.eye().y+1);step()}log.push('pole '+P.climbing);if(dead)return false;k=500;I.jumpHeld=false;P.pitch=.2;P.yaw=yaw;while(k--&&!((P.vel.x*d[0]+P.vel.z*d[1])/l>3.6&&along([P.pos.x,P.pos.z])>at+.35))step();I.jump=true;I.grip=[true,true];step(2);if(b===a.bars.at(-1))I.grip=[false,false]}
+  fly(...a.to);run(...a.to,.5)},
+ bell:a=>{const v=[a.at[0]-P.pos.x,a.at[1]-P.pos.z],l=Math.hypot(...v);run(a.at[0]-v[0]/l*.9,a.at[1]-v[1]/l*.9,.3);face(...a.at,a.y);step(5);I.grip=[true,true];step(60)}};
+const jumpUp=h=>{reason='dyno '+h.p.y.toFixed(1);const aim=()=>face(h.p.x,h.p.z,h.p.y);I.mz=1;I.mx=0;I.grip=[true,true];aim();step(110);aim();I.jump=true;let k=140;while(k--&&!dead){aim();step();if(P.climbing&&P.hands.some(q=>q.hold===h))break}log.push('dyno '+(P.hands.some(q=>q.hold===h)?'ok':'FAILED'));step(60);nh=P.hands[0].hold?1:0;I.grip=P.hands.map(q=>!!q.hold);I.mz=0};
+let falls0=0;const notes=[];
+if(TOWER){let tries=0;for(let i=seg;i<plan.beats.length;i++){const b=plan.beats[i],t0=P.clock,l0=log.length;dead=false;if(P.cp!==i){notes.push(`beat ${i} ${b.name} starts from checkpoint ${P.cp}`);tries=9}
+  if(tries<3)for(const a of b.acts){I.jumpHeld=I.slide=false;ACT[a.do](a);if(dead||(a.do==='climb'&&!P.climbing))break;if(P.ground&&P.pos.y<checkpoints[P.cp].p.y-course.drop){reason+=' landed below';dead=true;break}}
+  step(10);const good=!dead&&(i===plan.beats.length-1?fin:P.cp===i+1);if(process.env.V)console.log(i,b.name,good?'ok':'FELL',(P.clock-t0).toFixed(1),log.slice(l0).join(' ; '));
+  if(!good){notes.push(`${i} ${b.name}: ${reason} at ${P.pos.toArray().map(v=>v.toFixed(1))} ${log.slice(l0).join(' ; ')}`);if(++tries>=3)break;falls0++;I.grip=[false,false];I.mz=0;P.respawn();step(20);i--}else tries=0;if(only!==undefined)break}}
+else{dead=false;S[seg]();step(10)}
+const ok=!dead&&(TOWER?only!==undefined?P.cp===seg+1:fin:seg===6?fin:P.cp===seg+1);console.log((ok?'PASS':'FAIL'),TOWER?`tower ${seed}: ${plan.beats.length} beats, ${(plan.Y.at(-1)+1.8).toFixed(0)} m, ${falls0} falls${notes.length?'\n   '+notes.join('\n   '):''}`:'zone '+seg,'pos',P.pos.toArray().map(v=>v.toFixed(1)).join(),'time',P.clock.toFixed(1),'arm max',stats.maxArm.toFixed(3),'feet on',(100*stats.feetOn/Math.max(1,stats.n)).toFixed(0)+'%','s/move',(stats.tMove/Math.max(1,stats.moves)).toFixed(2),'|',TOWER?'':log.join(' ; '));
 if(PO&&M.pop)console.log('   pops',M.pop.slice(0,8).join(' | '));if(PO){const q=(a,p)=>{a=[...a].sort((x,y)=>x-y);return a.length?a[Math.min(a.length-1,Math.floor(a.length*p))]:0};console.log('   hand gap mm p95/max',(q(M.hand,.95)*1000).toFixed(0),(q(M.hand,1)*1000).toFixed(0),'| wrist twist p50/p95/max',q(M.twist,.5).toFixed(0),q(M.twist,.95).toFixed(0),q(M.twist,1).toFixed(0),'| feet at full stretch',(100*M.foot.reduce((a,b)=>a+b,0)/Math.max(1,M.foot.length)).toFixed(1)+'%','| hand speed p99/max m/s',q(M.jerk,.99).toFixed(1),q(M.jerk,1).toFixed(1),'| foot speed p99/max',q(M.fj,.99).toFixed(1),q(M.fj,1).toFixed(1))}
 // the climber must stay human: arms no longer than they are, hands on their holds
 const sorted = [...M.hand].sort((a, b) => a - b), gap = sorted[Math.floor(sorted.length * .95)] ?? 0;
