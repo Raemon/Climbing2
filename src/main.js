@@ -227,7 +227,7 @@ function hud(dt) {
   put($('clock'), 'textContent', clockText(S.time)); put($('alt'), 'textContent', `${Math.max(0, Math.round(player.pos.y))} m`); $('gauge').style.setProperty('--h', Math.max(0, Math.min(1, player.pos.y / 44)).toFixed(3));
   player.hands.forEach((h, i) => {
     const s = h.strength, busy = h.hold || s < .985; arcs[i].style.strokeDashoffset = (100 * (1 - s)).toFixed(1); arcs[i].parentNode.style.opacity = busy ? 1 : .28; arcs[i].classList.toggle('low', s < .3);
-    put(labels[i], 'textContent', h.hold ? ((({ ledge: 'Ledge', bar: 'Pole', bell: 'Rope' })[h.hold.type] ?? (h.hold.drain <= 0 ? 'Deep, resting' : h.hold.drain < .09 ? 'Good edge' : h.hold.drain < .2 ? 'Thin edge' : 'Sliver')) + (h.hold.crumble ? ', loose' : '')) : '');
+    put(labels[i], 'textContent', h.hold ? ((h.hold.label ?? ({ bar: 'Pole', bell: 'Rope' })[h.hold.type]) + (h.hold.crumble ? ', loose' : '')) : '');
     const show = h.target && (!h.hold || !opt.hold) && !(player.ground && h.target.type === 'ledge'), m = marks[i];
     if (show) { mw.copy(h.tpoint).project(camera); const same = player.hands[1 - i].target === h.target && !player.hands[1 - i].hold && h.tpoint.distanceTo(player.hands[1 - i].tpoint) < .12; const w = ({ ledge: 46, bar: 46, bell: 34 })[h.target.type] ?? Math.round(16 + Math.min(.2, h.target.depth) * 150); m.style.transform = `translate(${((mw.x * .5 + .5) * innerWidth + (same ? (i ? 1 : -1) * 15 : 0)).toFixed(1)}px,${((-mw.y * .5 + .5) * innerHeight).toFixed(1)}px)`; m.style.setProperty('--w', w + 'px'); }
     m.classList.toggle('on', !!show && mw.z < 1);

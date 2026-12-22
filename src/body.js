@@ -122,9 +122,9 @@ function climberMaterial(tex, detail, groups) {
       if(mt==0){
         c=texture2D(map,vMapUv).rgb;c=c*c*(c*.305306011+.682171111)+c*.012522878;skinW=1.;
         vec2 px=vec2(1./2048.);vec3 d=texture2D(dTex,vMapUv).rgb;float vx=texture2D(dTex,vMapUv+vec2(px.x*1.5,0.)).b-d.b,vy=texture2D(dTex,vMapUv+vec2(0.,px.y*1.5)).b-d.b;
-        float vein=(.35+pump*1.15)*(1.-.4*step(1.05,vI.w));
-        mN.xy=(d.rg*2.-1.004)*1.2*(1.15+.55*min(vFl,1.4))-vec2(vx,vy)*vein*3.4;
-        c*=vec3(1.10,1.13,1.15);c*=1.+vec3(.06,-.03,-.035)*pump*smoothstep(.0,.3,vI.w); c*=mix(vec3(1.),vec3(.90,.97,1.04),d.b*d.b*(.3+pump*.7));
+        float vein=(.06+pump*.42)*(1.-.35*step(1.0,vI.w));
+        mN.xy=(d.rg*2.-1.004)*1.2*(.85+.30*min(vFl,1.4))-vec2(vx,vy)*vein*3.4;
+        c*=vec3(1.10,1.13,1.15);c*=1.+vec3(.06,-.03,-.035)*pump*smoothstep(.0,.3,vI.w); c*=mix(vec3(1.),vec3(.93,.98,1.03),d.b*d.b*(.12+pump*.5));
         {float cn=clamp(vCav,-1.,1.),ha=step(vI.w,1.)*step(-.5,vI.w);c*=1.+(min(cn,0.)*.55+max(cn-.15,0.)*.10)*ha*(.55+.45*min(vFl,1.));}   // shade gathers between muscle bellies as they harden
         rgh=mix(.56,.36,uSweat*(.6+.4*n3(vR*40.)));
         // sweatbands: cyan on the left wrist, coral on the right

@@ -28,16 +28,16 @@ D=np.zeros_like(P);A=np.zeros((len(P),len(GROUPS)))
 def limb(s):
     S,El,Wr=R('upperarm01.'+s),R('lowerarm01.'+s),R('wrist.'+s)
     t,r,rad,d=seg(S,El);fw=nrm(Wr-El);front=nrm(fw-d*(fw@d))      # biceps faces the way the forearm folds
-    c=(nrm(r)@front);w=wt('uarm1'+s,'uarm2'+s)
+    c=(nrm(r)@front);w=wt(*UA(s))
     bi=w*ss(-.05,.55,c);tr=w*ss(.0,.6,-c)
     D[:]+=N*(.0125*bi*g(t,.60,.24)+.0085*tr*g(t,.45,.26))[:,None]
     # forearm: flexors on the palm side, extensors and brachioradialis on the back and thumb side
     k1,k4=R('finger2-1.'+s),R('finger5-1.'+s);palmN=nrm(np.cross(k1-Wr,k4-Wr))*(-1 if s=='L' else 1)
-    t2,r2,rad2,d2=seg(El,Wr);c2=nrm(r2)@palmN;w2=wt('farm1'+s,'farm2'+s,'uarm2'+s)*ss(-.12,.02,t2)*(1-ss(.75,1.,t2))
+    t2,r2,rad2,d2=seg(El,Wr);c2=nrm(r2)@palmN;w2=wt(*FA(s),'uarm3'+s)*ss(-.12,.02,t2)*(1-ss(.75,1.,t2))
     thumb=nrm(np.cross(palmN,d2));thumb=thumb*np.sign((k1-k4)@thumb);c3=nrm(r2)@thumb
     fl=w2*ss(-.2,.5,c2);ex=w2*ss(-.35,.45,-c2+.35*np.clip(c3,0,1))
     D[:]+=N*(.0062*fl*g(t2,.25,.24)+.0056*ex*g(t2,.18,.24)+.004*w2*ss(.4,.9,c3)*g(t2,.08,.16))[:,None]
-    de=wt('uarm1'+s,'clav'+s,'chest','upper')*g(t,.22,.30)*ss(-.25,.35,nrm(P-S)@nrm(np.array([(1 if s=='L' else -1)*1.,.55,0])))*ss(.13,.07,np.linalg.norm(P-(S*.7+El*.3),axis=1))
+    de=wt('uarm1'+s,'uarm2'+s,'clav'+s,'chest','upper')*g(t,.22,.30)*ss(-.25,.35,nrm(P-S)@nrm(np.array([(1 if s=='L' else -1)*1.,.55,0])))*ss(.13,.07,np.linalg.norm(P-(S*.7+El*.3),axis=1))
     D[:]+=N*(.0065*de)[:,None]
     for n,x in(('biceps',bi*ss(-.15,.1,t)),('triceps',tr*ss(-.15,.1,t)),('flexor',fl),('extensor',ex),('delt',de)): A[:,GI[n+s]]+=x
     return palmN,thumb
@@ -62,6 +62,7 @@ def delta(names):
         i,d=target(n);q[i]+=d*1e-3*k
     return (fit(m,p,q)-P0)*K
 D+=delta([(f'armslegs/{S}-{n}',k) for S in'lr' for n,k in(('lowerarm-muscle-incr',.35),('upperarm-muscle-incr',.45),('upperarm-shoulder-muscle-incr',.35),('upperleg-muscle-incr',.25),('lowerleg-muscle-incr',.35))]+[('torso/torso-muscle-dorsi-incr',.5),('torso/torso-muscle-pectoral-incr',.12),('stomach/stomach-tone-incr',.35)])
+D*=.58
 tot=A.sum(1);D*=np.clip(tot,0,1)[:,None]
 D=smooth(D,E,2,.4)
 top2=np.argsort(-A,1)[:,:2];tw=np.take_along_axis(A,top2,1);tw=tw/np.maximum(tw.sum(1,keepdims=True),1e-6)

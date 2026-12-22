@@ -22,7 +22,7 @@ const number = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c
 export const HUMAN = { SHOULDER: 1.42, HALF: 0.2, ARM: 0.72, REACH: 0.82, LOCK: 0.13 };
 const { SHOULDER, HALF, ARM, REACH, LOCK } = HUMAN, SPARE = 0.05;
 // What each kind costs a hand per second. Only used to space out the rests, so it need not match world.js to the digit.
-const COST = { s: -0.12, e: 0.06, c: 0.17, p: 0.25, t: 0.28, k: 0.19, n: 0.17 };
+const COST = { s: -0.1, e: 0.06, c: 0.17, p: 0.25, t: 0.31, k: 0.19, n: 0.15 };
 
 // Can `hand` (0 is the -x side, 1 the +x side) go to p while the other holds a? Returns the chest that does it. Mirrors plan() in player.js.
 function chestFor(hand, p, a, from) {
@@ -58,7 +58,7 @@ class Face {
 class Climber {
   constructor(R, face, x0, hard) { Object.assign(this, { R, face, hard, x: x0, moves: [], hand: [null, null], power: [1, 1], chest: [x0, SHOULDER, 0.45], next: R() < 0.5 ? 0 : 1, row: 0, tired: 0, loose: 0 }); }
   kind() {
-    const { hard: h, R } = this; if (this.tired > 8 - 2.5 * h || Math.min(...this.power) < 0.42) return 's';
+    const { hard: h, R } = this; if (this.tired > 8 - 2.5 * h || Math.min(...this.power) < 0.55) return 's';
     const w = { s: 0.34 - 0.26 * h, e: 0.5 - 0.2 * h, c: 0.06 + 0.16 * h, p: 0.17 * h, t: 0.13 * h, k: 0.13 * h, n: 0.13 * h };
     let q = R() * (w.s + w.e + w.c + w.p + w.t + w.k + w.n); for (const k in w) if ((q -= w[k]) <= 0) return k; return 'e';
   }
@@ -68,11 +68,11 @@ class Climber {
   follow(i, { c, n, r, kind, crumble }, at) { return !crumble && this.take(i, { c, n, r, kind, hand: i, at }); }
   take(i, h) {                 // h.at: -1 or 1 for one end of a brick, to leave room for the other hand
     const { hand, power } = this, { c, n, r, kind } = h;
-    const mid = (c + n / 2) * C, slack = Math.max(0, n * C / 2 - 0.09), o = i ? HALF : -HALF, p = { x: h.at ? mid + h.at * slack * 0.8 : clamp(this.chest[0] + o, mid - slack, mid + slack), y: r * C, cost: COST[kind] }, other = hand[1 - i];
-    if (other && (i ? 1 : -1) * (p.x - other.x) < 0.12 || other && (p.y < other.y - 0.35 || Math.abs(p.x - other.x) > 1.4)) return false;            // hands do not cross, feel about below the chest, or stretch into a star
+    const mid = (c + n / 2) * C, slack = 'pkn'.includes(kind) ? 0 : Math.max(0, n * C / 2 - 0.09), o = i ? HALF : -HALF, p = { x: h.at ? mid + h.at * slack * 0.8 : clamp(this.chest[0] + o, mid - slack, mid + slack), y: r * C, cost: COST[kind] }, other = hand[1 - i];
+    if (other && (i ? 1 : -1) * (p.x - other.x) < 0.12 || other && (p.y < other.y - 0.35 || Math.abs(p.x - other.x) + 0.5 * Math.max(0, p.y - other.y) > 1.4)) return false;            // hands do not cross, feel about below the chest, or stretch into a star
     if (!chestFor(i, p, other, this.chest) || hand[i] && Math.abs(p.x - hand[i].x) < 0.05 && Math.abs(p.y - hand[i].y) < 0.2) return false;
     const mine = kind === 's' ? Math.min(1, power[i] + 0.35) : Math.min(1, power[i] + 0.12) - p.cost * 0.9, theirs = kind === 's' ? 1 : power[1 - i] - (other ? Math.max(0, other.cost) * 0.9 : 0);      // a deep ledge gives time to shake out
-    if (Math.min(mine, theirs) < 0.12) return false;
+    if (Math.min(mine, theirs) < 0.35) return false;
     power[i] = mine; power[1 - i] = theirs; this.tired = kind === 's' ? 0 : this.tired + 1;
     hand[i] = p; const S = this.chest = other ? [(p.x + other.x) / 2, Math.max(p.y, other.y) - 0.5, 0.44] : [p.x - o, p.y - 0.42, 0.44];
     if (other) { const dx = other.x + o - S[0], dy = other.y - S[1], l = Math.sqrt(dx * dx + dy * dy + 0.15); if (l > ARM) { S[0] += dx * (l - ARM) / l; S[1] += dy * (l - ARM) / l; } }
@@ -123,13 +123,14 @@ function growLine(R, face, { x0, x1 = x0, legs, hard, low = 1.0, high = face.w *
   }
   return c.row === top ? c.moves : null;
 }
-// Try, and try again on a fresh copy of the face, a little easier each time. The plain ladder at the end always fits an empty face.
-function line(R, face, want) {
-  for (let i = 0; i < (want.along ? 600 : 90); i++) {
-    const f = face.fork(), hard = want.hard * (i < 40 ? 1 : i < 70 ? 0.6 : 0.25), legs = i < 75 || want.along ? want.legs : [['up', 1]], m = growLine(R, f, { ...want, hard, legs });
+// Try, and try again on a fresh copy of the face, a little easier each time. In the end a plain ladder always goes.
+function line(R, face, want, tries = 90) {
+  for (let i = 0; i < tries * 4; i++) {
+    const f = face.fork(), plain = i >= tries && want.legs[0][0] === 'up', m = growLine(R, f, { ...want, hard: want.hard * (i < 40 ? 1 : i < tries ? 0.6 : 0.2), ...plain && { x1: want.x0, legs: [['up', 1]] } });
     if (m) { Object.assign(face, f); return m; }
+    if (want.extra && i === 30) return null;
   }
-  return null;
+  throw new Error('No line goes');
 }
 
 export const plan = {};      // what temple.js builds and the test climbs
@@ -159,7 +160,7 @@ export function layout(name) {
   const carve = (l, q, s0, s1, o) => { q &= 3; ring[l][q] = ring[l][q].flatMap(p => s1 <= p.s0 + 1e-6 || s0 >= p.s1 - 1e-6 ? [p] : [s0 > p.s0 && { ...p, s1: s0 }, { ...p, s0: Math.max(s0, p.s0), s1: Math.min(s1, p.s1), ...o }, s1 < p.s1 && { ...p, s0: s1 }].filter(Boolean)); };
 
   Object.assign(plan, { used: {}, panels: [] });
-  const beats = [], rails = [], slabs = [], beams = [], bays = [], props = [], taught = {};
+  const beats = [], kerbs = [], stops = [], slabs = [], beams = [], bays = [], props = [], taught = {};
   const beat = (title, q, s, o, y, face, r = 1.6) => { checkpoints.push({ p: at(q, s, y, o), yaw: face, r: checkpoints.length ? r : 0, name: title, q }); beats.push({ name: title, acts: [] }); };
   const act = (...a) => beats.at(-1).acts.push(...a), xz = v => [v.x, v.z];
   const teach = (id, a, b, times = 1) => { if ((taught[id] = (taught[id] ?? 0) + 1) > times) return; tips.push([V(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.min(a.z, b.z)), V(Math.max(a.x, b.x), Math.max(a.y, b.y), Math.max(a.z, b.z)), id]); };
@@ -167,9 +168,9 @@ export function layout(name) {
   // ---------- the brick bays, one per storey, each near the corner where the way arrives
   const climbs = ['straight', 'staged', 'dyno', 'traverse', 'loose', 'dyno', 'long']; { const mid = climbs.splice(1, 4); for (let i = mid.length - 1; i > 0; i--) { const k = Math.floor(R() * (i + 1)); [mid[i], mid[k]] = [mid[k], mid[i]]; } climbs.splice(1, 0, ...mid); }
   for (let j = 0; j < STOREYS; j++) {
-    const q = j % 4, kind = climbs[j], corner = -ext[j][(q + 3) % 4], room = ext[j][(q + 1) % 4] - corner - 1.6;
+    const q = j % 4, kind = climbs[j], corner = -ext[j][(q + 3) % 4], room = ext[j][(q + 1) % 4] - corner - (kind === 'staged' ? 2.8 : 1.6);
     const w = Math.round(Math.min(room, { straight: between(8.4, 9.6), staged: between(6, 7.2), dyno: between(5.4, 7.2), traverse: between(8.4, 9.9), loose: between(5.4, 7.2), long: between(7.2, 8.4) }[kind]) / C);
-    const s0 = corner + (j ? between(0.8, 1.3) : between(2.4, 3.4));
+    const s0 = corner + (j ? between(0.8, 1.3) : between(2.4, 3.4)) + (kind === 'staged' ? 1.2 : 0);
     bays.push({ j, q, kind, s0, s1: s0 + w * C, w, o: ext[j][q], y1: Y[j + 1], hard: j / (STOREYS - 1), floor: Y[j] });
   }
 
@@ -211,7 +212,7 @@ export function layout(name) {
       const m = line(R, face, { x0: clamp(base - s0, 1.2, w * C - 1.2), legs: [['up', 1]], hard: hard * 0.8 }); const steps = lay(q, butt, s0, floor - C, face, m);
       b.butt = { s0, s1: s0 + w * C, o: D + deep, y1: floor + h * C, foot: floor }; slabs.push(b.butt.slab = { q, l: j, s0: s0 - 1.2, s1: s0 + w * C + 1.4, o0: ext[j - 1][q], o1: ext[j - 1][q] + 1.9, y: floor }); solid(q, s0 - 1.2, s0 + w * C + 1.4, ext[j - 1][q], ext[j - 1][q] + 1.9, floor - 0.5, floor);
       checkpoints.at(-1).p.copy(at(q, s0 + w * C / 2, floor, D + deep + 1.3)); arrive.to = xz(at(q, s0 - 0.6, 0, D + 1.3)); beats.at(-2).acts.push({ do: 'run', to: xz(at(q, s0 - 0.6, 0, D + deep + 1.3)) }, { do: 'run', to: xz(checkpoints.at(-1).p) }); act({ do: 'climb', line: steps, wall: xz(at(q, s0 + mid(m[0]), 0, D + deep)), stand: xz(at(q, s0 + mid(m[0]), 0, D + deep + 0.7)) }, { do: 'top', y: b.butt.y1, n: letter(q) });
-      rails.filter(r => (r.q & 3) === q && r.s0 < 0).at(-1).s1 = s0 - 1.3;
+      kerbs.at(-1).s1 = s0 - 1.3;
       up = b.butt.y1; from = s0 + mid(m.at(-1)); beat('The buttress', q, clamp(from, s0 + 0.6, s0 + w * C - 0.6), D + 0.85, up, yaw(q, 0, -1), 1.2);
     }
     const rows = Math.round((Y[L] - up) / C), face = new Face(b.w, rows), wide = b.w * C, x0 = clamp(from - b.s0, 1.2, wide - 1.2), far = x0 < wide / 2 ? wide - 1.4 : 1.4;
@@ -219,7 +220,7 @@ export function layout(name) {
     const main = line(R, face, { x0, x1: b.kind === 'traverse' ? far : clamp(x0 + between(-1, 1), 1.2, wide - 1.2), legs, hard });
     // where there is room, a second way: gentler low on the tower, meaner higher up
     let other = null; const xs = main.map(mid), lo = Math.min(...xs), hi = Math.max(...xs), [g0, g1] = lo > wide - hi ? [1, lo - 0.9] : [hi + 0.9, wide - 1];
-    if (g1 - g0 > 1.1) other = line(R, face, { x0: (g0 + g1) / 2, legs: [['up', 1]], hard: j < 2 ? 0.55 : 0.1, low: g0, high: g1 });
+    if (g1 - g0 > 1.1) other = line(R, face, { x0: (g0 + g1) / 2, legs: [['up', 1]], hard: j < 2 ? 0.55 : 0.1, low: g0, high: g1, extra: true });
     const steps = lay(q, box, b.s0, up - C * (j ? 1 : 2), face, main);
     b.up = up; b.line = main; b.other = other; const lead = main[0], end = b.s0 + mid(main.at(-1));
     act({ do: 'climb', line: steps, wall: xz(at(q, b.s0 + mid(lead), 0, D)), stand: xz(at(q, b.s0 + mid(lead), 0, D + 0.62)) }, { do: 'top', y: Y[L], n: letter(q) });
@@ -232,10 +233,10 @@ export function layout(name) {
     if (L === STOREYS) { base = end; break; }
     const inner = ext[L][q], outer = ext[j][q], corner = ext[L][(q + 1) % 4], mo = Math.min(outer - 1.1, inner + 1.25), p = (s, o = mo) => xz(at(q, s, 0, o));
     beat(null, q, end, mo, Y[L], yaw(q, 1, 0), 1.5); const me = checkpoints.at(-1), T = []; let y = Y[L], s = end + 1.6;
-    const room = corner + 0.9 - s;      // the last landing may lean on the corner
+    const room = corner - s;
     // what fits, least used first. `tail` is the floor needed beyond the far edge, where nothing follows to provide it.
     const used = plan.used, menu = [
-      { id: 'poles', len: 16.2, n: 3, tail: 1.6 }, { id: 'poles', len: 11.8, n: 2, tail: 1.6 }, { id: 'wallrun', len: between(8.8, 10), tail: 1.4 }, { id: 'stairs', len: 10.6, tail: 0.6 }, { id: 'cornice', len: clamp(room - 3.7, 4.4, between(5.4, 7)), tail: 3.6 },
+      { id: 'poles', len: 16.2, n: 3, tail: 0.9 }, { id: 'poles', len: 11.8, n: 2, tail: 0.9 }, { id: 'wallrun', len: between(8.8, 10), tail: 0.6 }, { id: 'stairs', len: 10.6, tail: 0.1 }, { id: 'cornice', len: clamp(room - 2.8, 4.4, between(5.4, 7)), tail: 2.7 },
       { id: 'gaps', len: between(9.2, 10.2), tail: 0 }, { id: 'gap', len: between(3.2, 3.9), tail: 0 }, { id: 'slide', len: 4.6, tail: 0 },
     ];
     let left = room; const run = [], twins = [['gap', 'gaps'], ['stairs', 'gaps']];
@@ -268,7 +269,7 @@ export function layout(name) {
         y = snap(y + up); act({ do: 'jump', from: p(a - 0.25), to: p(end + 1.3) }); r.up = true;
       } else if (r.id === 'cornice') {
         breach(s, end); const s0 = s - 1.8, w = Math.round((r.len + 4.4) / C), high = 15, bx = solid(q, s0, s0 + w * C, inner - 1, inner, y - 1.8, y + high * C, { brick: true }), f = new Face(w, high);
-        const m = line(R, f, { x0: 1.1, legs: [['along', w * C - 1.3]], along: true, hard: hard * 0.8 }); const steps = lay(q, bx, s0, y - 1.5, f, m); plan.panels.push({ q, l: L, s0, s1: s0 + w * C, o: inner, y0: y - 1.5, y1: y + high * C });
+        const m = line(R, f, { x0: 1.1, legs: [['along', w * C - 1.3]], hard: hard * 0.8 }); const steps = lay(q, bx, s0, y - 1.5, f, m); plan.panels.push({ q, l: L, s0, s1: s0 + w * C, o: inner, y0: y - 1.5, y1: y + high * C });
         act({ do: 'climb', line: steps, wall: xz(at(q, s0 + mid(m[0]), 0, inner)), stand: xz(at(q, s0 + mid(m[0]), 0, inner + 0.62)) }, { do: 'drop', to: p(end + 1.2, inner + 0.8) }); teach('traverse', ...box3(s - 3, end), 1);
       } else if (r.id === 'slide') {
         const z = s + 2.2; beams.push({ q, along: 's', s0: z, s1: z + 1.1, o0: inner, o1: outer + 0.25, y }); solid(q, z, z + 1.1, inner, outer + 0.25, y + 1.1, y + 2.6, { ledges: 'b', hidden: true });
@@ -277,8 +278,9 @@ export function layout(name) {
       if (y !== Y[L]) lift(end, corner + 9, y);
       s = end + 3.4;
     }
-    // a wall to stop against, along the last landing and round the corner
-    const last = run.length ? s - 3.4 + 0.5 : end + 1, wallTo = ext[j][(q + 1) % 4]; rails.push({ q, s0: last, s1: wallTo, o: outer, y }, { q: q + 1, s0: -outer + 0.3, s1: bays[L].s1 + 0.8, o: wallTo, y });
+    // Something to stop against at the corner, too tall to vault by accident, and kerbs along the drop, too low to vault at all.
+    const wallTo = ext[j][(q + 1) % 4]; stops.push({ q: q + 1, s0: -outer, s1: -inner - 0.1, o: wallTo, y, h: between(2.9, 3.4) });
+    for (const [z0, z1, q1, o] of [[run.length ? s - 2.9 : end + 1.2, wallTo - 0.3, q, outer], [-inner + 0.2, bays[L].s1 + 0.8, q + 1, wallTo]]) kerbs.push({ q: q1, s0: z0, s1: z1, o, y });
     // the corner, and the foot of the next climb round it
     const nb = bays[L], nq = q + 1, back = -ext[L][q & 3], entry = -ext[j][q & 3]; if (y !== Y[L]) carve(L, nq, entry - 1, nb.s0 + 5.2, { top: y });
     base = nb.s0 + between(1.6, 2.4); floor = y;
@@ -295,8 +297,9 @@ export function layout(name) {
     const e = ext[l]; solid(0, -e[3], e[1], -e[2], e[0], l === 1 ? -34 : Y[l - 1] - 0.5, Y[l]);
     for (let q = 0; q < 4; q++) for (const p of ring[l][q]) if (p.kind !== 'bay' && ext[l - 1][q] - e[q] > 1e-6) solid(q, p.s0, p.s1, e[q], ext[l - 1][q], l === 1 ? -34 : Y[l - 1] - 0.5, p.top);
   }
-  for (const r of rails) solid(r.q, r.s0, r.s1, r.o - 0.3, r.o, r.y, r.y + 1.2, { hidden: true });
+  for (const k of kerbs) if (k.s1 - k.s0 > 0.4) solid(k.q, k.s0, k.s1, k.o - 0.28, k.o, k.y - 0.2, k.y + 0.24, { hidden: true });
+  for (const w of stops) solid(w.q, w.s0, w.s1, w.o - 0.4, w.o, w.y - 0.5, w.y + w.h);
   addLedges();
-  Object.assign(plan, { name, dir, Y, ext, ring, bays, beats, rails, slabs, beams, islands, props, at, solid, letter, n, STOREYS, view });
+  Object.assign(plan, { name, dir, Y, ext, ring, bays, beats, kerbs, stops, slabs, beams, islands, props, at, solid, letter, n, STOREYS, view });
   view = { height: Y[STOREYS], drop: 3.4 };
 }
