@@ -189,7 +189,7 @@ export function layout(name) {
   const B0 = bays[0], E0 = ext[0][0], sP = B0.s0 + 2.6, court = E0 + between(6.4, 7.4), islands = [];
   {
     const f = (s0, s1, o0, o1, y, kind) => { solid(0, s0, s1, o0, o1, -34, y, { ledges: 'o' }); islands.push({ s0, s1, o0, o1, y, kind }); };
-    f(-ext[0][3] - between(1, 2.5), Math.min(ext[0][1], B0.s1 + between(2.5, 6)), E0, court, 0, 'court');
+    f(-ext[0][3] - between(1, 2.5), ext[0][1] + between(0.3, 0.9), E0, court, 0, 'court');
     const a = court + between(3, 3.4), b = a + between(8.2, 9), c = b + between(2.9, 3.3), d = c + between(4.2, 5), e = d + between(3, 3.4), sway = between(-1.4, 1.4), beam = a + between(3.4, 3.9);
     f(sP - 2.6, sP + 2.6, a, b, -0.6, 'causeway'); f(sP + sway - 2.1, sP + sway + 2.1, c, d, -1.2, 'pillar'); f(sP - 6, sP + 6, e, e + 12, -1.8, 'landing');
     beams.push({ q: 0, along: 'o', s0: sP - 2.6, s1: sP + 2.6, o0: beam, o1: beam + 1.1, y: -0.6 }); solid(0, sP - 2.6, sP + 2.6, beam, beam + 1.1, 0.5, 2.0, { ledges: 'o', hidden: true });
@@ -318,6 +318,9 @@ export function layout(name) {
     if (g.roof) for (let i = 0; i <= n; i++) { const s = s0 + 0.25 + (s1 - s0 - 0.5) * i / n; g.at.push(s); posts.push([q, s, g.o1 - 0.42, Y[j], 3.0, 0.2]); }
     if (j % 2 && coins.length < 12) coins.push(at(q, s1 - 0.9, Y[j] + 1.1, (g.o0 + g.o1) / 2));
   }
+  // prayer wheels line those walls, and stupas stand at the far end of the forecourt
+  for (const g of galleries) if (g.s1 - g.s0 > 3.3) { g.wheels = [g.s0 + 0.5, g.s1 - 0.8]; solid(g.q, g.wheels[0] - 0.3, g.wheels[1] + 0.1, g.o0, g.o0 + 0.5, g.y, g.y + 1.55, { hidden: true }); }
+  const stupas = [1.1, 0.8, 1.25].map((k, i) => ({ s: ext[0][1] - 7.4 + i * 2.9, o: E0 + 1.9 + i * 0.35, k })).filter(t => t.s - t.k > B0.s1 + 0.8); for (const { s, o, k } of stupas) solid(0, s - k, s + k, o - k, o + k, 0, k * 2.2, { hidden: true });
   const gate = { s: sP, o: plan.approach.b - 0.9, y: -0.6, half: 2.05 }; for (const k of [-1, 1]) posts.push([0, sP + k * gate.half, gate.o, -0.6, 4.6, 0.24]);
   const shrine = plan.summit; shrine.half = Math.min(2.5, ext[STOREYS - 1][0] - 1.9); for (const a of [-1, 1]) for (const b of [-1, 1]) addBox(shrine.x + a * shrine.half - 0.24, shrine.x + a * shrine.half + 0.24, shrine.z + b * shrine.half - 0.24, shrine.z + b * shrine.half + 0.24, shrine.y + 3.6, { bottom: shrine.y, hidden: true });
   for (const [q, s, o, y, h, r] of posts) solid(q, s - r, s + r, o - r, o + r, y, y + h, { hidden: true });
@@ -330,6 +333,6 @@ export function layout(name) {
   for (const k of kerbs) if (k.s1 - k.s0 > 0.4) solid(k.q, k.s0, k.s1, k.o - 0.28, k.o, k.y - 0.2, k.y + 0.24, { hidden: true });
   for (const w of stops) solid(w.q, w.s0, w.s1, w.o - 0.4, w.o, w.y - 0.5, w.y + w.h);
   addLedges();
-  Object.assign(plan, { name, dir, Y, ext, ring, bays, beats, kerbs, stops, slabs, beams, islands, themes, eaves, galleries, gate, at, solid, letter, n, STOREYS, view });
+  Object.assign(plan, { name, dir, Y, ext, ring, bays, beats, kerbs, stops, slabs, beams, islands, themes, eaves, galleries, stupas, gate, at, solid, letter, n, STOREYS, view });
   const h = Y[STOREYS]; view = { height: h, drop: 3.4, steps: 150, birds: V(0, h * 0.55, 0), look: V(-29, h * 0.45, 0), upright: V(0, h * 0.42, 0), focus: V(0, h * 0.45, 0), shadow: 46, eye: a => V(34 + Math.sin(a) * 6, h * 0.30 + Math.sin(a * 0.8) * 1.5, 92 - Math.sin(a) * 3) };
 }

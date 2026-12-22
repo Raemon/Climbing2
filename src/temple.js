@@ -156,7 +156,8 @@ export function* buildTemple(scene, plan) {
     for (const [i, p] of list.entries()) {
       const s1 = i === list.length - 1 ? E(l, q + 1) : p.s1, prev = list[i - 1], next = list[i + 1];
       if (p.kind !== 'breach') paving(l, F, p.s0, s1, i0 - 0.2, o1 - 0.35, p.top);
-      if (p.kind === 'breach') { core(l, q, p.s0 - 0.6, p.s1 + 0.6, i0 - 0.4, o1 - 0.05, Y[l - 1] - 1, p.top); rubble(l, F, p.s0 + 0.3, p.s1 - 0.3, i0 + 0.3, o1 - 0.5, p.top, Math.round((p.s1 - p.s0) * 1.6)); M.to(l, `brick.${l - 1}`).sheet(F, Math.max(2, Math.round((p.s1 - p.s0) / 0.7)), 9, (u, v) => { const s = mix(p.s0 - 0.5, p.s1 + 0.5, u), y = mix(p.top - 1, Y[l] + 0.05, v); return [s, y, i0 - 0.02 - noise3(s, y, 3) * 0.1]; }); }
+      if (p.kind === 'breach' || p.kind === 'stump') { const y0 = list.find(b => b.kind === 'breach').top - 1; M.to(l, `brick.${l - 1}`).sheet(F, Math.max(2, Math.round((p.s1 - p.s0) / 0.7)), 9, (u, v) => { const s = mix(p.s0 - 1.1, p.s1 + 1.1, u), y = mix(y0, Y[l] + 0.05, v); return [s, y, i0 - 0.02 - noise3(s, y, 3) * 0.1]; }); }
+      if (p.kind === 'breach') { core(l, q, p.s0 - 0.6, p.s1 + 0.6, i0 - 0.4, o1 - 0.05, Y[l - 1] - 1, p.top); rubble(l, F, p.s0 + 0.3, p.s1 - 0.3, i0 + 0.3, o1 - 0.5, p.top, Math.round((p.s1 - p.s0) * 1.6)); }
       else if (prev?.kind === 'breach' || next?.kind === 'breach' || p.kind === 'stump') { const a = p.kind === 'stump' ? 0.1 : prev?.kind === 'breach' ? 0.08 : 0, z = p.kind === 'stump' ? 0.1 : next?.kind === 'breach' ? 0.08 : 0, f = p.s0 + (prev?.kind === 'breach' ? 0 : Math.max(0, s1 - p.s0 - 3)), g = next?.kind === 'breach' ? s1 : Math.min(s1, p.s0 + 3); core(l, q, (a ? p.s0 : f) + a, (z ? s1 : g) - z, i0 - 0.4, o1 - 0.03, Y[l - 1] - 1, p.top - 0.1); }
       // broken edges get their own coping
       if (p.kind !== 'breach' && p.kind !== 'bay') for (const [edge, k, other] of [[p.s0, 1, prev], [s1, -1, next]]) if (other?.kind === 'breach') { M.to(l, 'trim'); for (let o = i0; o < o1 - 0.1;) { const w = Math.min(o1 + 0.05 - o, between(0.4, 0.75)), d = between(0.42, 0.7); M.block(F, k > 0 ? edge - between(-0.02, 0.05) : edge - d, k > 0 ? edge + d : edge + between(-0.02, 0.05), p.top - between(0.16, 0.24), p.top + 0.03, o, o + w - 0.014, { bevel: 0.035, jig: 0.025 }); o += w; } }
@@ -229,7 +230,7 @@ export function* buildTemple(scene, plan) {
       M.to(l, 'paint').block(F, g.s0, g.s1, g.y + 3.0, g.y + 3.2, g.o1 - 0.53, g.o1 - 0.31, { col: RED }); eave(l, F, g.o0, { s0: g.s0 - 0.4, s1: g.s1 + 0.2, y: g.y + 4.05, reach: g.o1 - g.o0 + 0.55, drop: 1.0, neat: true });
       for (const s of g.at.slice(1)) lampion(l, F, s - 1.2, g.y + 2.92, g.o1 - 0.42);
     }
-    const from = g.s0 + 0.5, to = g.s1 - 0.8, m = Math.floor((to - from) / 0.62); if (m < 3) continue; const P = M.to(l, 'paint'); P.block(F, from - 0.3, to + 0.1, g.y + 0.36, g.y + 0.5, g.o0 - 0.05, g.o0 + 0.5, { col: DARK }); P.block(F, from - 0.3, to + 0.1, g.y + 1.42, g.y + 1.56, g.o0 - 0.05, g.o0 + 0.55, { col: RED });
+    if (!g.wheels) continue; const [from, to] = g.wheels, m = Math.floor((to - from) / 0.62), P = M.to(l, 'paint'); P.block(F, from - 0.3, to + 0.1, g.y + 0.36, g.y + 0.5, g.o0 - 0.05, g.o0 + 0.5, { col: DARK }); P.block(F, from - 0.3, to + 0.1, g.y + 1.42, g.y + 1.56, g.o0 - 0.05, g.o0 + 0.55, { col: RED });
     for (let i = 0; i <= m; i++) { const s = from + i * 0.62; if (i) P.slab(F, s - 0.36, s - 0.28, g.y, g.y + 1.45, g.o0 + 0.36, g.o0 + 0.46, DARK); if (i < m && !chance(0.08)) { M.to(l, 'paint').turned(F, s, g.y + 0.52, g.o0 + 0.26, [[0.05, 0], [0.19, 0.02], [0.2, 0.06], [0.2, 0.78], [0.19, 0.82], [0.05, 0.84]], 12, i % 3 ? VERMILION : rgb(0xb06a2a)); M.to(l, 'gold'); for (const v of [0.1, 0.42, 0.7]) M.turned(F, s, g.y + 0.52 + v, g.o0 + 0.26, [[0.2, 0], [0.213, 0.02], [0.2, 0.06]], 10); M.to(l, 'paint'); } }
   }
 
@@ -262,11 +263,11 @@ export function* buildTemple(scene, plan) {
 
   // ---------- whitewashed stupas, where pilgrims stopped
   const stupa = (part, G, y, k) => {
-    M.to(part, LIME); for (const [w, h0, h1] of [[1, -0.6, 0.28], [0.86, 0.28, 0.5], [0.72, 0.5, 0.7]]) M.block(G, -w * k, w * k, y + h0 * k, y + h1 * k, -w * k, w * k, { bevel: 0.03, jig: 0.015, wear: 0.25 });
+    M.to(part, LIME); for (const [w, h0, h1] of [[1, -0.2, 0.28], [0.86, 0.28, 0.5], [0.72, 0.5, 0.7]]) M.block(G, -w * k, w * k, y + h0 * k, y + h1 * k, -w * k, w * k, { bevel: 0.03, jig: 0.015, wear: 0.25 });
     M.turned(G, 0, y + 0.7 * k, 0, [[0.5, 0], [0.62, 0.12], [0.68, 0.36], [0.6, 0.62], [0.36, 0.8], [0, 0.86]].map(([r, h]) => [r * k, h * k]), 20, [0.1]); M.block(G, -0.22 * k, 0.22 * k, y + 1.5 * k, y + 1.78 * k, -0.22 * k, 0.22 * k, { wear: 0.1 });
     M.to(part, 'paint').turned(G, 0, y + 1.78 * k, 0, Array.from({ length: 15 }, (_, i) => [(0.2 - i * 0.0105) * k * (i % 2 ? 1 : 0.8), i * 0.062 * k]), 10, RED); M.to(part, 'gold').turned(G, 0, y + 2.65 * k, 0, [[0.03, 0], [0.16, 0.05], [0.16, 0.08], [0.05, 0.1], [0.07, 0.2], [0.02, 0.38], [0, 0.4]].map(([r, h]) => [r * k, h * k]), 10);
   };
-  { const c = plan.islands[0], from = Math.min(c.s1 + 2.2, E(0, 1) - 2.6); for (const [i, k] of [1.1, 0.8, 1.25].entries()) { const s = from + i * 2.8, g = side[0].turn(s, E(0, 0) + 2.2 + i * 0.3, between(-0.2, 0.2)), d = Math.hypot(...g.c), a = Math.atan2(g.c[1], g.c[0]); let y = 0; while (y > -5 && crag(a, y)[0] < d + 0.7) y -= 0.1; if (y > -4.6 && s < E(0, 1) + 1.5) stupa('rock', g, y + 0.1, k); } }
+  for (const { s, o, k } of plan.stupas) stupa('rock', side[0].turn(s, o, between(-0.2, 0.2)), 0, k);
 
   // ---------- the shrine at the summit
   const sh = plan.summit, SH = new Frame([sh.x, sh.z], side[0].S, side[0].O), TOP = 'top'; {
@@ -293,7 +294,7 @@ export function* buildTemple(scene, plan) {
   // ---------- pines where wind would leave soil: on the landing, the forecourt, the crag, and terraces nobody roofed
   const P = (q, s, y, o, size, grove) => { const p = at(q, s, y, o), away = at(q, 0, 0, 1); kit.pine(p.x, y, p.z, size, Math.atan2(away.z, away.x) + between(-0.9, 0.9), grove); };
   const isle = plan.islands.find(b => b.kind === 'landing'), court = plan.islands[0], pil = plan.islands.find(b => b.kind === 'pillar');
-  P(0, isle.s0 + 1.1, isle.y, isle.o0 + 2.4, 1.5, 'a'); P(0, isle.s1 - 1.2, isle.y, isle.o1 - 3.2, 1.8, 'a'); P(0, court.s1 - 1.3, 0, court.o1 - 1.4, 1.55, 'a'); P(0, pil.s0 + 0.5, pil.y, pil.o1 - 0.7, 0.9, 'a');
+  P(0, isle.s0 + 1.1, isle.y, isle.o0 + 2.4, 1.5, 'a'); P(0, isle.s1 - 1.2, isle.y, isle.o1 - 3.2, 1.8, 'a'); P(0, plan.bays[0].s1 + 1.6, 0, court.o1 - 1.4, 1.55, 'a'); P(0, pil.s0 + 0.5, pil.y, pil.o1 - 0.7, 0.9, 'a');
   for (const [f, dy, size] of [[1.62, 1.6, 1.5], [2.3, 1.9, 2.0], [2.62, 1.4, 1.3], [3.28, 1.8, 1.9]]) {          // find the crag's shoulder and stand a tree on it
     let best = null; for (let a = 0; a < Math.PI * 2; a += 0.02) { const [, g] = outline(Math.cos(a), Math.sin(a), 0); if (!best || Math.abs(g - f) < Math.abs(best[1] - f)) best = [a, g]; } const a = best[0]; let y = rockTop(f) - dy, r = crag(a, y)[0]; const wall = outline(Math.cos(a), Math.sin(a), y)[0]; if (r < wall + 0.5) continue; r = mix(wall, r, 0.6); while (y < Y[3] && crag(a, y)[0] > r) y += 0.1; kit.pine(Math.cos(a) * r, y - 0.15, Math.sin(a) * r, size, a + between(-0.4, 0.4), 'b');
   }
