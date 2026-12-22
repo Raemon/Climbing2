@@ -246,9 +246,9 @@ export class Pose {
     const flying = h.hold && w < .74, rad = x => x * D, inv = A.q.clone().invert(), G = this.grips[i], loc = v => { const x = v.applyQuaternion(inv); return V(x.dot(R.hx), x.dot(R.hy), x.dot(R.hz)); }, out = { p: [], q: [] };
     const base = flying ? HANDS.open : level ? null : { f: fi, t: th }, touch = level && !flying; if (touch) A.landed = Math.min(1, (A.landed || 0) + dt / .14); const kf = touch && A.landed >= 1 ? 1 : k(h.hold ? 32 : 16); let dip = null;
     for (let n = 1; n < 5; n++) {
-      let a; if (touch) { const C = G.contacts[n]; if (C) { const o = G.bend(G.f[n], loc(C.p.clone().sub(A.pos)), 0, {}), d = loc(C.d.clone()); G.bend(G.f[n], loc(C.p.clone().sub(A.pos)), Math.atan2(-d.z, d.y), o); a = [o.yaw, o.a, o.b, o.c]; } else a = [0, ...G.spare(n, A.pos, G.frame(rot(A.q, R.hy), rot(A.q, R.hz)).invert())]; }
+      let a; if (touch) { const C = G.contacts?.[n]; if (C) { const o = G.bend(G.f[n], loc(C.p.clone().sub(A.pos)), 0, {}), d = loc(C.d.clone()); G.bend(G.f[n], loc(C.p.clone().sub(A.pos)), Math.atan2(-d.z, d.y), o); a = [o.yaw, o.a, o.b, o.c]; } else a = [0, ...G.spare(n, A.pos, G.frame(rot(A.q, R.hy), rot(A.q, R.hz)).invert())]; }
       else { const b = base ?? { f: fi }, splay = (n - 2.5) * 1.5; a = [0, rad(b.f[0] + splay), rad(b.f[1] + splay * 1.5), rad(b.f[2])]; }
-      const c = A.fa[n], kk = touch && G.contacts[n] ? kf : k(18); for (let j = 0; j < 4; j++) c[j] += (a[j] - c[j]) * kk; out.p = []; out.q = []; this.finger(R, n, c, out);
+      const c = A.fa[n], kk = touch && G.contacts?.[n] ? kf : k(18); for (let j = 0; j < 4; j++) c[j] += (a[j] - c[j]) * kk; out.p = []; out.q = []; this.finger(R, n, c, out);
       for (let j = 0; j < 3; j++) B.set(`f${n + 1}${j + 1}${s}`, A.pos.clone().add(rot(A.q, out.p[j])), A.q.clone().multiply(out.q[j])); if (n === 1) dip = A.pos.clone().add(rot(A.q, out.p[2]));
     }
     // ---- thumb: reaches for its spot from the pose that suits the grip
