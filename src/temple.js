@@ -60,18 +60,18 @@ export function* buildTemple(scene, plan) {
     const { s0, s1, reach, hip0, hip1 } = e, lift = e.lift ?? 0.62, a = s0 - (hip0 ? reach : 0), b = s1 + (hip1 ? reach : 0), cols = Math.max(1, Math.round((b - a) / TILE)), broken = !e.neat;
     const near = s => Math.max(hip0 ? smooth(2.4, 0, s - a) : 0, hip1 ? smooth(2.4, 0, b - s) : 0), curl = (s, t) => lift * near(s) ** 1.6 * t * t;
     const ends = Array.from({ length: cols }, (_, i) => { const s = a + (i + 0.5) * TILE, d = Math.min(hip0 ? 9 : s - a, hip1 ? 9 : b - s); return broken && d < 1.5 ? 1 - R() * 0.75 * smooth(1.5, 0.1, d) : 1; });
-    const start = s => clamp(Math.max(hip0 ? (s0 - s) / reach : 0, hip1 ? (s - s1) / reach : 0), 0, 1), S = [0, 0.3, 0.5, 0.7], H = [0, 0.022, 0.078, 0.022];
+    const start = s => clamp(Math.max(hip0 ? (s0 - s) / reach : 0, hip1 ? (s - s1) / reach : 0) - 0.05, 0, 1), S = [0, 0.3, 0.5, 0.7], H = [0, 0.022, 0.078, 0.022];
     M.to(part, 'tiles').sheet(F, cols * 4, 4, (_, v, i) => { const c = Math.min(cols - 1, i >> 2), s = Math.min(b, a + ((i >> 2) + S[i & 3]) * TILE), t0 = start(s), t = t0 + (Math.max(t0, ends[c]) - t0) * v; return [s, roofAt(e, t) + H[i & 3] + curl(s, t), D + t * reach, (i >> 2) * TILE + S[i & 3] * TILE - TILE * 0.5, t * reach * 1.15]; }, { face: -1 });
     // boards and rafters underneath, seen from the terrace below
     const P = M.to(part, 'paint'), under = (s, t) => roofAt(e, t) + curl(s, t) - 0.05;
     P.sheet(F, Math.max(2, Math.round((b - a) / 0.8)), 3, (u, v) => { const s = mix(a, b, u), t0 = start(s), t = mix(t0, 0.985, v); return [s, under(s, t) - 0.03, D + t * reach, ...DARK]; });
-    for (let s = a + 0.3; s < b - 0.15; s += 0.46) { const t0 = start(s), i = clamp(Math.floor((s - a) / TILE), 0, cols - 1), t1 = Math.min(0.95, ends[i] + 0.12); if (t1 - t0 < 0.15 || broken && chance(0.03)) continue; const p = t => [s, under(s, t) - 0.085, D + t * reach]; P.beam(F, p(Math.max(0, t0)), p(t1), 0.085, 0.1, RED); if (t1 > 0.9) { const [x, y, o] = p(t1); P.slab(F, x - 0.05, x + 0.05, y - 0.055, y + 0.055, o - 0.01, o + 0.02, GILT); } }
+    for (let s = a + 0.3; s < b - 0.15; s += 0.46) { const t0 = start(s), i = clamp(Math.floor((s - a) / TILE), 0, cols - 1), t1 = Math.min(0.95, ends[i] + 0.12); if (t1 - t0 < 0.15 || broken && chance(0.03)) continue; const p = t => [s, under(s, t) - 0.085, D + t * reach]; if (e.drop > 0.5) { const m = (t0 + t1) / 2; P.beam(F, p(t0), p(m), 0.085, 0.1, RED); P.beam(F, p(m), p(t1), 0.085, 0.1, RED); } else P.beam(F, p(t0), p(t1), 0.085, 0.1, RED); if (t1 > 0.9) { const [x, y, o] = p(t1); P.slab(F, x - 0.05, x + 0.05, y - 0.055, y + 0.055, o - 0.01, o + 0.02, GILT); } }
     // edge board and the round ends of the tiles
     P.sheet(F, Math.max(2, Math.round((b - a) / 0.5)), 1, (u, v) => { const s = mix(a, b, u), c = clamp(Math.floor((s - a) / TILE), 0, cols - 1), t = ends[c] < 0.97 ? ends[c] - 0.05 : 1; return [s, roofAt(e, t) + curl(s, t) - (v ? 0 : 0.15), D + Math.max(start(s), t) * reach - 0.015, ...RED]; });
     for (let c = 0; c < cols; c++) if (ends[c] > 0.97) { const s = a + (c + 0.5) * TILE, y = roofAt(e, 1) + curl(s, 1) + 0.022, o = D + reach + 0.012, r = 0.062, q = [P.vert(F, s, y, o + 0.02, 0, 0, 1, ...GILT)]; for (let k = 0; k < 6; k++) q.push(P.vert(F, s + Math.cos(k * 1.0472) * r, y + Math.sin(k * 1.0472) * r, o, 0, 0, 1, ...CREAM)); for (let k = 0; k < 6; k++) P.tri(F, q[0], q[k + 1], q[(k + 1) % 6 + 1]); }
     M.to(part, 'trim'); course(F, s0, s1, e.y - 0.02, e.y + 0.16, D - 0.1, D + 0.1, { min: 0.7, max: 1.3 });
     if (hip1) {     // the ridge where two roofs meet, sweeping up to a gilded tip
-      const pts = [0, 0.25, 0.5, 0.72, 0.88, 1, 1.09].map((t, i) => [s1 + t * reach, (t <= 1 ? roofAt(e, t) + lift * t * t : roofAt(e, 1) + lift + 0.16) + 0.09, D + t * reach, i === 6 ? 0.045 : 0.1]);
+      const pts = [0, 0.25, 0.5, 0.72, 0.88, 1, 1.09].map((t, i) => [s1 + t * reach, (t <= 1 ? roofAt(e, t) + lift * t * t : roofAt(e, 1) + lift + 0.16) + 0.09, D + t * reach, i === 6 ? 0.045 : 0.115]);
       M.to(part, 'paint').rod(F, pts, 7, DARK); const [s, y, o] = pts.at(-1); M.to(part, 'gold').turned(F, s, y - 0.05, o, [[0, 0], [0.06, 0.02], [0.075, 0.09], [0.035, 0.17], [0.045, 0.22], [0, 0.36]], 8);
       if (e.bells ?? true) { const [bs, by, bo] = pts[5]; M.turned(F, bs - 0.04, by - 0.62, bo - 0.04, [[0.085, 0], [0.075, 0.05], [0.055, 0.14], [0.02, 0.19], [0, 0.2]], 8); M.to(part, 'paint').rod(F, [[bs - 0.04, by - 0.43, bo - 0.04, 0.006], [bs - 0.04, by - 0.15, bo - 0.04, 0.006]], 4, BLACK); }
     }
@@ -262,7 +262,7 @@ export function* buildTemple(scene, plan) {
 
   // ---------- the shrine at the summit
   const sh = plan.summit, SH = new Frame([sh.x, sh.z], side[0].S, side[0].O), TOP = 'top'; {
-    const h = sh.half; for (const a of [-1, 1]) for (const b of [-1, 1]) pillar(TOP, SH, a * h, sh.y, b * h, 3.4, 0.2); M.to(TOP, 'stone').block(SH, -h - 0.5, h + 0.5, sh.y - 0.1, sh.y + 0.05, -h - 0.5, h + 0.5, { bevel: 0.03 });
+    const h = sh.half; for (const a of [-1, 1]) for (const b of [-1, 1]) pillar(TOP, SH, a * h, sh.y, b * h, 3.4, 0.2);
     const four = [0, 1, 2, 3].map(i => SH.turn(0, 0, i * Math.PI / 2)); for (const F of four) { M.to(TOP, 'paint').block(F, -h - 0.35, h + 0.35, sh.y + 3.62, sh.y + 3.9, h - 0.12, h + 0.12, { col: RED }); M.block(F, -h - 0.2, h + 0.2, sh.y + 3.9, sh.y + 4.0, h - 0.18, h + 0.18, { col: GILT }); for (let s = -h; s <= h + 0.01; s += h / 3) M.block(F, s - 0.1, s + 0.1, sh.y + 4.0, sh.y + 4.24, h - 0.2, h + 0.42, { col: CREAM }); }
     M.to(TOP, 'paint').slab(SH, -h, h, sh.y + 4.18, sh.y + 4.24, -h, h, DARK);
     for (const F of four) { eave(TOP, F, h * 0.62, { s0: -h * 0.62, s1: h * 0.62, y: sh.y + 5.35, reach: h * 0.38 + 1.75, drop: 1.15, neat: true, hip0: true, hip1: true, lift: 0.75 }); const w = h * 0.56; M.to(TOP, 'paint').block(F, -w, w, sh.y + 5.2, sh.y + 6.15, w - 0.2, w, { col: VERMILION }); for (let i = -2; i <= 2; i++) M.block(F, i * w * 0.4 - 0.05, i * w * 0.4 + 0.05, sh.y + 5.35, sh.y + 6.05, w, w + 0.05, { col: GILT }); eave(TOP, F, 0.16, { s0: -0.16, s1: 0.16, y: sh.y + 8.35, reach: w + 1.05, drop: 2.05, neat: true, hip0: true, hip1: true, lift: 0.6 }); }
@@ -271,7 +271,7 @@ export function* buildTemple(scene, plan) {
   const bell = new THREE.Group(); bell.position.set(sh.x, sh.y + 4.15, sh.z); scene.add(bell);
   const bm = new THREE.Mesh(lathe([[0, -.15], [.18, -.16], [.34, -.3], [.4, -.6], [.44, -1], [.62, -1.35], [.66, -1.42], [.58, -1.42], [.36, -1], [.3, -.5], [0, -.4]], 40), new THREE.MeshStandardMaterial({ color: 0xc08a3e, roughness: 0.32, metalness: 1 })); bm.castShadow = true; bell.add(bm);
   const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 2.1, 8), new THREE.MeshStandardMaterial({ color: 0xc63a22, roughness: 1 })); rope.position.y = -1.95; rope.castShadow = true; bell.add(rope);
-  yield* M.build(mats, (m, part) => { m.userData.part = part; shade(m); });
+  yield* M.build(mats, (m, part, mat) => { m.userData = { part, mat }; shade(m); });
 
   // ---------- the bays, brick by brick
   for (const w of walls) {

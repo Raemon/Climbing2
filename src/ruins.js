@@ -10,7 +10,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 export const BELL = V(48.5, 47.2, -24);
 // Where the title camera drifts and looks, what the birds circle, and how tall the climb is.
-export const view = { height: 44, drop: Infinity, birds: V(48, 14, -14), look: V(54, 16, -14), focus: V(44, 8, -8), shadow: 30, eye: a => V(26 + Math.sin(a) * 5, 8.5 + Math.sin(a * .8) * 1.2, 23 - Math.sin(a) * 3) };
+export const view = { height: 44, drop: Infinity, steps: 28, birds: V(48, 14, -14), look: V(54, 16, -14), focus: V(44, 8, -8), shadow: 30, eye: a => V(26 + Math.sin(a) * 5, 8.5 + Math.sin(a * .8) * 1.2, 23 - Math.sin(a) * 3) };
 
 export function layout() {
   // 1. The causeway

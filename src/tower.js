@@ -331,5 +331,5 @@ export function layout(name) {
   for (const w of stops) solid(w.q, w.s0, w.s1, w.o - 0.4, w.o, w.y - 0.5, w.y + w.h);
   addLedges();
   Object.assign(plan, { name, dir, Y, ext, ring, bays, beats, kerbs, stops, slabs, beams, islands, themes, eaves, galleries, gate, at, solid, letter, n, STOREYS, view });
-  const h = Y[STOREYS]; view = { height: h, drop: 3.4, birds: V(0, h * 0.55, 0), look: V(-13, h * 0.44, 0), focus: V(0, h * 0.45, 0), shadow: 46, eye: a => V(34 + Math.sin(a) * 6, h * 0.30 + Math.sin(a * 0.8) * 1.5, 92 - Math.sin(a) * 3) };
+  const h = Y[STOREYS]; view = { height: h, drop: 3.4, steps: 150, birds: V(0, h * 0.55, 0), look: V(-29, h * 0.45, 0), upright: V(0, h * 0.42, 0), focus: V(0, h * 0.45, 0), shadow: 46, eye: a => V(34 + Math.sin(a) * 6, h * 0.30 + Math.sin(a * 0.8) * 1.5, 92 - Math.sin(a) * 3) };
 }

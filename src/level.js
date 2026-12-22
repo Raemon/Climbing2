@@ -13,6 +13,6 @@ const seed = id === 'tower' ? tower.clean(asked.seed ?? words) || tower.clean(ke
 
 if (id === 'tower') tower.layout(seed); else ruins.layout();
 // `key` is where this course keeps its saved run and best time.
-export const course = { id, seed, key: k => id === 'tower' ? `${k}.${seed}` : k, ...(id === 'tower' ? tower.view : ruins.view) };
+export const course = { id, seed, key: k => id === 'tower' ? `${k}.tower-${seed}` : k, ...(id === 'tower' ? tower.view : ruins.view) };
 export const plan = tower.plan, BELL = id === 'tower' ? tower.BELL : ruins.BELL;
 export const buildLevel = scene => id === 'tower' ? buildTemple(scene, plan) : ruins.build(scene);

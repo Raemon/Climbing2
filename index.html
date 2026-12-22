@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chalkline</title>
-<meta name="claude:search" content="Chalkline is a 3D parkour and rock climbing game set among sandstone spires above a sea of clouds at sunrise. The player runs, wall-runs and swings, then climbs brick walls as a full anatomical climber: arms have human reach, feet find holds, and muscles and veins respond to effort. One mouse button or trigger per hand, first or third person, playable on a trackpad or phone. Similar to Mirror's Edge and The Climb.">
+<meta name="claude:search" content="Chalkline is a 3D parkour and rock climbing game set among sandstone spires above a sea of clouds at sunrise. A new temple tower is generated for every run, and a hand-made ruin is there too. The player runs, wall-runs and swings, then climbs brick walls as a full anatomical climber: arms have human reach, feet find holds, and muscles and veins respond to effort. One mouse button or trigger per hand, first or third person, playable on a trackpad or phone. Similar to Mirror's Edge and The Climb.">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Barlow:wght@500;600&display=swap" media="print" onload="this.media='all'">
@@ -15,7 +15,7 @@
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/shaders/CopyShader.js">
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/shaders/LuminosityHighPassShader.js">
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/utils/BufferGeometryUtils.js">
-<link rel="modulepreload" href="src/gfx.js"><link rel="modulepreload" href="src/level.js"><link rel="modulepreload" href="src/brickwall.js"><link rel="modulepreload" href="src/world.js"><link rel="modulepreload" href="src/grip.js"><link rel="modulepreload" href="src/player.js"><link rel="modulepreload" href="src/body.js"><link rel="modulepreload" href="src/pose.js"><link rel="preload" as="fetch" href="assets/climber.json" crossorigin><link rel="modulepreload" href="src/audio.js">
+<link rel="modulepreload" href="src/gfx.js"><link rel="modulepreload" href="src/level.js"><link rel="modulepreload" href="src/brickwall.js"><link rel="modulepreload" href="src/world.js"><link rel="modulepreload" href="src/grip.js"><link rel="modulepreload" href="src/kit.js"><link rel="modulepreload" href="src/mason.js"><link rel="modulepreload" href="src/temple.js"><link rel="modulepreload" href="src/tower.js"><link rel="modulepreload" href="src/ruins.js"><link rel="modulepreload" href="src/player.js"><link rel="modulepreload" href="src/body.js"><link rel="modulepreload" href="src/pose.js"><link rel="preload" as="fetch" href="assets/climber.json" crossorigin><link rel="modulepreload" href="src/audio.js">
 <style>
 :root{color-scheme:dark;--ink:#fff6ea;--deep:#2a1220;--red:#c9341c;--l:#5fd9ea;--r:#ff8a5c}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
@@ -24,11 +24,12 @@ body{background:linear-gradient(#24506f,#8f8794 45%,#f0a26e 72%,#c98a86)}
 #view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0;display:block}
 h1,h2{font:800 52px/1 "Big Shoulders Display","Arial Narrow",Impact,sans-serif;margin:0;letter-spacing:.005em}
 h1{font-size:clamp(76px,15vw,176px);line-height:.84}
-section{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:18px;padding:clamp(20px,5vw,64px);overflow:auto;background:linear-gradient(90deg,#2a1220d9,#2a122066 45%,#2a122000 75%)}
+section{position:fixed;inset:0;display:flex;flex-direction:column;gap:18px;padding:clamp(20px,5vw,64px);overflow:auto;background:linear-gradient(90deg,#2a1220d9,#2a122066 45%,#2a122000 75%)}
 section>:first-child{margin-top:auto}section p{margin:0;max-width:30em;text-shadow:0 1px 8px #2a122099}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 button{font:600 18px/1 Barlow,system-ui,sans-serif;color:var(--ink);background:#2a1220b3;border:0;border-radius:3px;min-height:52px;padding:0 26px;cursor:pointer}
 button.main{background:var(--red);min-width:210px}button.main:hover{background:#e0432a}button:hover{background:#4a2436}button:disabled{opacity:.6;cursor:wait}
+.pick button{min-height:44px;font-size:16px;padding:0 18px}[aria-pressed=true]{background:var(--ink);color:var(--deep)}[aria-pressed=true]:hover{background:var(--ink)}.pick label{display:flex;align-items:center;gap:10px;margin-left:8px}input[type=text]{font:600 16px/1 Barlow,system-ui,sans-serif;color:var(--ink);background:#2a1220b3;border:0;border-radius:3px;min-height:44px;padding:0 12px;-webkit-user-select:text;user-select:text}.small{font-size:15px;margin-top:-8px}
 :focus-visible{outline:3px solid var(--ink);outline-offset:3px}#view:focus-visible{outline:0}
 #load{width:min(330px,100%);height:5px;background:#ffffff40;--p:.08}#load::after{content:"";display:block;height:100%;background:var(--ink);transform-origin:0 0;transform:scaleX(var(--p));transition:transform .25s}
 #opts{display:flex;flex-wrap:wrap;gap:8px 26px;font-size:15px}#opts label{display:flex;align-items:center;gap:10px;min-height:44px}
@@ -64,7 +65,10 @@ dl{display:flex;flex-wrap:wrap;gap:12px 44px;margin:0}dt{font-size:15px;opacity:
 <div id="pad"><div id="stick"><i></i></div><button id="bl">L</button><button id="br">R</button><button id="bj">Jump</button><button id="bs">Slide</button><button id="bp">Pause</button></div>
 <section id="title">
   <h1>Chalkline</h1>
-  <p>Run the ruins, then climb them. Each hand is yours to place: find the bricks that have shifted, rest on the deep ones, trust the shallow ones only for a moment, and ring the bell above the clouds.</p>
+  <p class="tower" hidden>A temple has grown out of the rock, and the way up goes round the outside. Each hand is yours to place: find the bricks that have shifted, rest on the deep ones, trust the shallow ones only for a moment, and ring the bell at the top.</p>
+  <p class="ruins" hidden>Run the ruins, then climb them. Each hand is yours to place: find the bricks that have shifted, rest on the deep ones, trust the shallow ones only for a moment, and ring the bell above the clouds.</p>
+  <div class="row pick"><button id="toTower">Temple tower</button><button id="toRuins">The ruins</button><label class="tower" hidden>This tower <input id="seed" type="text" maxlength="32" size="15" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="seedHelp"></label><button class="tower another" hidden>Another tower</button></div>
+  <p class="tower small" id="seedHelp" hidden>Every name builds a different tower. Share the name and a friend climbs the same one.</p>
   <div class="row"><button class="main" id="go" disabled>Loading the mountain</button><button id="cont" hidden>Continue</button><span id="best"></span></div>
   <div id="load"></div>
   <p id="fail" hidden>This game needs WebGL 2. Turn on hardware acceleration or try another browser.</p>
@@ -74,8 +78,8 @@ dl{display:flex;flex-wrap:wrap;gap:12px 44px;margin:0}dt{font-size:15px;opacity:
     <label><input id="gripHold" type="checkbox"> Hold button to grip</label><label><input id="invert" type="checkbox"> Invert look</label><label><input id="third" type="checkbox"> Third person</label></div></div>
   <p id="hold"></p>
 </section>
-<section id="pause" hidden><h2>Paused</h2><div class="row"><button class="main" id="resume">Keep climbing</button><button id="retry">Last checkpoint</button><button id="restart">Start over</button></div><div class="opts"></div></section>
-<section id="won" hidden><h2>The bell is rung</h2><dl><div><dt>Time</dt><dd id="wtime"></dd></div><div><dt>Suns found</dt><dd id="wcoins"></dd></div><div><dt>Best</dt><dd id="wbest"></dd></div></dl><div class="row"><button class="main" id="again">Climb again</button></div></section>
+<section id="pause" hidden><h2>Paused</h2><div class="row"><button class="main" id="resume">Keep climbing</button><button id="retry">Last checkpoint</button><button id="restart">Start over</button></div><p class="tower" hidden>Tower: <b class="seed"></b></p><div class="opts"></div></section>
+<section id="won" hidden><h2>The bell is rung</h2><dl><div><dt>Time</dt><dd id="wtime"></dd></div><div><dt>Suns found</dt><dd id="wcoins"></dd></div><div><dt>Best</dt><dd id="wbest"></dd></div></dl><div class="row"><button class="main" id="again">Climb again</button><button class="tower another" hidden>Another tower</button></div><p class="tower" hidden>You climbed <b class="seed"></b>. Share the name and a friend climbs the same tower.</p></section>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>
