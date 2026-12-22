@@ -6,9 +6,9 @@ torso=wt('spine1','spine2','chest','upper','pelvis','clavL','clavR','neck')
 fr=ss(-.045,.035,z)       # 0 back .. 1 front
 def poly(pts,v): a=np.array(pts);return np.interp(v,a[:,0],a[:,1])
 armF=poly([(.95,.40),(1.20,.40),(1.235,.215),(1.30,.150),(1.38,.122),(1.46,.118),(1.56,.120)],y)
-armB=poly([(.95,.40),(1.17,.40),(1.205,.190),(1.26,.108),(1.32,.066),(1.38,.062),(1.43,.088),(1.48,.116),(1.56,.120)],y)
+armB=poly([(.95,.40),(1.17,.40),(1.205,.190),(1.255,.134),(1.32,.108),(1.40,.105),(1.48,.114),(1.56,.120)],y)
 neckF=poly([(.0,1.345),(.03,1.352),(.055,1.39),(.070,1.45),(.076,1.60),(.4,1.62)],ax)
-neckB=poly([(.0,1.375),(.02,1.385),(.045,1.415),(.064,1.46),(.074,1.60),(.4,1.62)],ax)
+neckB=poly([(.0,1.415),(.03,1.422),(.052,1.448),(.066,1.49),(.076,1.60),(.4,1.62)],ax)
 arm=armF*fr+armB*(1-fr);neck=neckF*fr+neckB*(1-fr)
 TOP=np.minimum.reduce([(arm-ax)*.9,(neck-y)*.8,y-.985]);TOP=np.where(torso<.35,-.03,TOP)
 TOP=smooth(TOP[:,None],E,2,.4)[:,0]
@@ -17,7 +17,7 @@ def legt(s):
     H,Kn=R('upperleg01.'+s),R('lowerleg01.'+s);t,*_=seg(H,Kn);return t
 tl=np.where(x>0,legt('L'),legt('R'));legw=wt('thigh1L','thigh1R','thigh2L','thigh2R','pelvis','spine1','shin1L','shin1R')
 SHORT=np.minimum((.845-tl)*.43,1.035-y);SHORT=np.where(legw<.4,-.03,SHORT)
-SHORT=np.where(wt('uarm1L','uarm1R','uarm2L','uarm2R','farm1L','farm1R','farm2L','farm2R','handL','handR')>.02,-.05,SHORT)
+SHORT=np.where(wt(*UA('L'),*UA('R'),*FA('L'),*FA('R'),'handL','handR')>.02,-.05,SHORT)
 def shell(field,mat,offset,it,flexk):
     keep=(field[F]>-.022).any(1)&(field[F]>-.06).all(1);f=F[keep];used=np.unique(f);re=-np.ones(len(P),int);re[used]=np.arange(len(used));f=re[f]
     e=neighbours(f,len(used));X=P[used].copy();n0=N[used]
@@ -35,7 +35,7 @@ def shell(field,mat,offset,it,flexk):
     w=smooth(PW[used],e,3,.5);w/=w.sum(1,keepdims=True)
     return dict(P=X,F=f,FU=FU[keep],W=w,D=(D[used] if mat==1 else smooth(D[used],e,3,.5))*flexk,g=field[used],mat=mat,ids=top2[used],iw=tw[used])
 topoff=.0058+.004*ss(1.10,1.0,y)+.0038*ss(1.38,1.46,y)
-shortoff=.004+.017*ss(.12,.85,tl)+.003*ss(1.03,.95,y)
+shortoff=.0035+.011*ss(.12,.85,tl)+.003*ss(1.03,.95,y)
 SH_TOP=shell(TOP,1,topoff,4,1.04);SH_SHORT=shell(SHORT,2,shortoff,14,.35)
 # body faces safely under cloth, feet inside shoes, and the inside of the mouth are never seen
 hid=((TOP[F]>.0045).all(1))|((SHORT[F]>.008).all(1))
