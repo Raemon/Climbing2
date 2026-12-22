@@ -61,7 +61,7 @@ export function* buildTemple(scene, plan) {
     const near = s => Math.max(hip0 ? smooth(2.4, 0, s - a) : 0, hip1 ? smooth(2.4, 0, b - s) : 0), curl = (s, t) => lift * near(s) ** 1.6 * t * t;
     const ends = Array.from({ length: cols }, (_, i) => { const s = a + (i + 0.5) * TILE, d = Math.min(hip0 ? 9 : s - a, hip1 ? 9 : b - s); return broken && d < 1.5 ? 1 - R() * 0.75 * smooth(1.5, 0.1, d) : 1; });
     const start = s => clamp(Math.max(hip0 ? (s0 - s) / reach : 0, hip1 ? (s - s1) / reach : 0) - 0.05, 0, 1), S = [0, 0.3, 0.5, 0.7], H = [0, 0.022, 0.078, 0.022];
-    M.to(part, 'tiles').sheet(F, cols * 4, 4, (_, v, i) => { const c = Math.min(cols - 1, i >> 2), s = Math.min(b, a + ((i >> 2) + S[i & 3]) * TILE), t0 = start(s), t = t0 + (Math.max(t0, ends[c]) - t0) * v; return [s, roofAt(e, t) + H[i & 3] + curl(s, t), D + t * reach, (i >> 2) * TILE + S[i & 3] * TILE - TILE * 0.5, t * reach * 1.15]; }, { face: -1 });
+    M.to(part, 'tiles').sheet(F, cols * 4, reach < 0.8 ? 2 : 4, (_, v, i) => { const c = Math.min(cols - 1, i >> 2), s = Math.min(b, a + ((i >> 2) + S[i & 3]) * TILE), t0 = start(s), t = t0 + (Math.max(t0, ends[c]) - t0) * v; return [s, roofAt(e, t) + H[i & 3] + curl(s, t), D + t * reach, (i >> 2) * TILE + S[i & 3] * TILE - TILE * 0.5, t * reach * 1.15]; }, { face: -1 });
     // boards and rafters underneath, seen from the terrace below
     const P = M.to(part, 'paint'), under = (s, t) => roofAt(e, t) + curl(s, t) - 0.05;
     P.sheet(F, Math.max(2, Math.round((b - a) / 0.8)), 3, (u, v) => { const s = mix(a, b, u), t0 = start(s), t = mix(t0, 0.985, v); return [s, under(s, t) - 0.03, D + t * reach, ...DARK]; });
@@ -85,7 +85,7 @@ export function* buildTemple(scene, plan) {
     const bar = (a, b, c, d, z, col) => P.block(F, a, b, c, d, o - 0.08, o + z, { col, bevel: 0.012, jig: 0.006 });
     bar(s - w / 2 - t * 1.5, s - w / 2 + 0.02, y - 0.1, y + h, 0.17, DARK); bar(s + w / 2 - 0.02, s + w / 2 + t * 1.5, y - 0.1, y + h, 0.17, DARK); bar(s - w / 2 - 0.34, s + w / 2 + 0.34, y - 0.24, y - 0.08, 0.24, CREAM);
     for (let k = 1; k < (w > 0.95 ? 4 : 3); k++) { const x = s - w / 2 + w * k / (w > 0.95 ? 4 : 3); P.slab(F, x - 0.022, x + 0.022, y, y + h, o + 0.03, o + 0.08, WOOD); } for (const k of [0.36, 0.7]) P.slab(F, s - w / 2, s + w / 2, y + h * k - 0.02, y + h * k + 0.02, o + 0.04, o + 0.09, WOOD);
-    [[0.2, 0.2, RED], [0.33, 0.26, CREAM], [0.48, 0.33, RED]].forEach(([d, z, c], i) => bar(s - w / 2 - d, s + w / 2 + d, y + h + i * 0.115, y + h + 0.115 + i * 0.115, z, c));
+    [[0.2, 0.2, RED], [0.33, 0.26, CREAM], [0.48, 0.33, RED]].forEach(([d, z, c], i) => P.slab(F, s - w / 2 - d, s + w / 2 + d, y + h + i * 0.115, y + h + 0.115 + i * 0.115, o - 0.08, o + z, c));
     for (let x = s - w / 2 - 0.16; x < s + w / 2 + 0.2; x += 0.2) P.slab(F, x - 0.04, x + 0.04, y + h + 0.125, y + h + 0.215, o + 0.2, o + 0.31, GILT);
     if (kind) { const v = y + h + 0.345; eave(part, F, o, { s0: s - w / 2 - 0.6, s1: s + w / 2 + 0.6, y: v + 0.34, reach: 0.62, drop: 0.3, neat: true }); }
     if (kind === 2) for (const k of [-1, 1]) { const x = s + k * (w / 2 + 0.05), G = F.turn(x, o + 0.16, k * 0.35); P.slab(G, k > 0 ? 0 : -w * 0.48, k > 0 ? w * 0.48 : 0, y + 0.02, y + h - 0.02, -0.03, 0.02, VERMILION); }
@@ -141,7 +141,7 @@ export function* buildTemple(scene, plan) {
     return [r0 + mix(-1.6, 1.0 + big * 2.1 + (0.5 - strata) * 0.9 + foot + front, over), f, over];
   };
   {
-    const NA = 200, NY = 112, lowest = -44, highest = Y[3] - 1, y = k => mix(lowest, highest, (k / NY) ** 0.82);
+    const NA = 168, NY = 96, lowest = -44, highest = Y[3] - 1, y = k => mix(lowest, highest, (k / NY) ** 0.82);
     M.to('rock', 'rock').sheet(new Frame([0, 0], [1, 0], [0, 1]), NA, NY, (u, v, i, k) => { const a = -(i % NA) / NA * Math.PI * 2, yy = y(k), [r] = crag(a, yy); return [Math.cos(a) * r, yy, Math.sin(a) * r]; }, { skip: (i, k) => { const a = -(i + 0.5) / NA * Math.PI * 2, yy = y(k + 0.5); return yy > 0 && crag(a, yy)[2] < 0.02; } }); yield;
   }
 
@@ -230,7 +230,7 @@ export function* buildTemple(scene, plan) {
       for (const s of g.at.slice(1)) lampion(l, F, s - 1.2, g.y + 2.92, g.o1 - 0.42);
     }
     const from = g.s0 + 0.5, to = g.s1 - 0.8, m = Math.floor((to - from) / 0.62); if (m < 3) continue; const P = M.to(l, 'paint'); P.block(F, from - 0.3, to + 0.1, g.y + 0.36, g.y + 0.5, g.o0 - 0.05, g.o0 + 0.5, { col: DARK }); P.block(F, from - 0.3, to + 0.1, g.y + 1.42, g.y + 1.56, g.o0 - 0.05, g.o0 + 0.55, { col: RED });
-    for (let i = 0; i <= m; i++) { const s = from + i * 0.62; if (i) P.block(F, s - 0.36, s - 0.28, g.y, g.y + 1.45, g.o0 + 0.36, g.o0 + 0.46, { col: DARK }); if (i < m && !chance(0.08)) { M.to(l, 'paint').turned(F, s, g.y + 0.52, g.o0 + 0.26, [[0.05, 0], [0.19, 0.02], [0.2, 0.06], [0.2, 0.78], [0.19, 0.82], [0.05, 0.84]], 12, i % 3 ? VERMILION : rgb(0xb06a2a)); M.to(l, 'gold'); for (const v of [0.1, 0.42, 0.7]) M.turned(F, s, g.y + 0.52 + v, g.o0 + 0.26, [[0.2, 0], [0.213, 0.015], [0.213, 0.05], [0.2, 0.065]], 12); M.to(l, 'paint'); } }
+    for (let i = 0; i <= m; i++) { const s = from + i * 0.62; if (i) P.slab(F, s - 0.36, s - 0.28, g.y, g.y + 1.45, g.o0 + 0.36, g.o0 + 0.46, DARK); if (i < m && !chance(0.08)) { M.to(l, 'paint').turned(F, s, g.y + 0.52, g.o0 + 0.26, [[0.05, 0], [0.19, 0.02], [0.2, 0.06], [0.2, 0.78], [0.19, 0.82], [0.05, 0.84]], 12, i % 3 ? VERMILION : rgb(0xb06a2a)); M.to(l, 'gold'); for (const v of [0.1, 0.42, 0.7]) M.turned(F, s, g.y + 0.52 + v, g.o0 + 0.26, [[0.2, 0], [0.213, 0.02], [0.2, 0.06]], 10); M.to(l, 'paint'); } }
   }
 
   // ---------- watch turrets hung on corners the way does not turn, for the outline from afar

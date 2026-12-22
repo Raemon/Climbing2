@@ -6,6 +6,7 @@
 import './three-hook.mjs';
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
+const PACE = +process.env.PACE || 0;      // seconds of thought between moves, to see what stamina is left for someone slower
 const [what, seed, only] = process.argv.slice(2), TOWERS = ['amber-crane', 'misty-stair', 'iron-heron', 'dawn-bell', 'quiet-ladder', 'salt-dragon', 'pale-lantern', 'old-moon'];
 if (what === undefined || what === 'towers') {
   const jobs = [...what ? [] : Array(7).keys(), ...what ? Array.from({ length: +seed || 20 }, (_, i) => `${i + (+only || 0)}-of-many`) : TOWERS].map(j => typeof j === 'number' ? [String(j)] : ['tower', j]), out = []; let bad = 0, next = 0;
@@ -69,7 +70,7 @@ const ACT={
  run:a=>run(...a.to,.4),
  jump:a=>hop(...a.from,...a.to),
  slide:a=>{reason='slide';run(...a.from,.4);face(...a.to);I.mz=1;const s0=P.pos.clone(),L=(p)=>(p[0]-a.from[0])*(a.to[0]-a.from[0])+(p[1]-a.from[1])*(a.to[1]-a.from[1]),end=L(a.past);step(30);I.slide=true;let k=300;while(k--&&L([P.pos.x,P.pos.z])<end&&!dead){face(...a.to);step()}I.slide=false;I.mz=0;step(12)},
- climb:a=>{run(...a.stand,.2);const hs=a.line.map(m=>find(m,P.pos));reason='foot of the climb';face(...a.wall);nh=a.line[0].hand;for(let i=0;i<hs.length;i++){if(!hs[i])throw 'no hold '+a.line[i].key;if(a.line[i].dyno){jumpUp(hs[i]);if(!P.climbing)return false;for(const k of [0,1])if(P.hands[k].hold!==hs[i]&&P.hands[1-k].hold===hs[i])tryHand(k,hs[i],1.6);continue}if(a.line[i].hand!==2)nh=a.line[i].hand;if(!reachFor(hs[i],1.6,a.line[i].at))return false}return true},
+ climb:a=>{run(...a.stand,.2);const hs=a.line.map(m=>find(m,P.pos));reason='foot of the climb';face(...a.wall);nh=a.line[0].hand;for(let i=0;i<hs.length;i++){if(!hs[i])throw 'no hold '+a.line[i].key;if(a.line[i].dyno){jumpUp(hs[i]);if(!P.climbing)return false;for(const k of [0,1])if(P.hands[k].hold!==hs[i]&&P.hands[1-k].hold===hs[i])tryHand(k,hs[i],1.6);continue}if(a.line[i].hand!==2)nh=a.line[i].hand;if(!reachFor(hs[i],1.6,a.line[i].at))return false;if(PACE)for(let k=PACE*120;k-->0&&P.climbing;)tick()}return true},
  top:a=>{const n={S:'z',N:'z',E:'x',W:'x'}[a.n],s='SE'.includes(a.n)?1:-1,h=holds.filter(h=>h.type==='ledge'&&Math.abs(h.p.y-a.y)<.05&&h.n[n]===s).sort((x,y)=>x.p.distanceTo(P.pos)-y.p.distanceTo(P.pos))[0];if(!reachFor(h))return false;topout();return true},
  drop:a=>{I.grip=[false,false];step(4);let k=200;while(k--&&!P.ground&&!dead)step();run(...a.to,.4);return true},
  wallrun:a=>{reason='wallrun';run(...a.run,.4);run(...a.from,.3);face(...a.aim);const d=[a.aim[0]-a.from[0],a.aim[1]-a.from[1]],l=Math.hypot(...d),along=q=>(q[0]*d[0]+q[1]*d[1])/l,end=along(a.leave);I.mz=1;I.jump=I.jumpHeld=true;step(5);let k=500,w=false;while(k--&&!P.ground&&!dead){if(P.wall)w=true;if(w&&P.wall&&along([P.pos.x,P.pos.z])>end){I.jump=true;step(2);fly(...a.to);break}step()}log.push('wallrun '+w);I.jumpHeld=false;I.mz=0;run(...a.to,.5)},
