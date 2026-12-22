@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as gfx from './gfx.js';
-import { buildLevel, holds, checkpoints, coins, tips } from './level.js';
+import { buildLevel, holds, checkpoints, coins, tips, course } from './level.js';
 import { Player } from './player.js';
 import { loadClimber, ClimberBody } from './body.js';
 import { Pose } from './pose.js';
@@ -20,7 +20,7 @@ scene.fog = new THREE.Fog(0xffffff);                    // switches on the atmos
 const sky = gfx.makeSky(), clouds = gfx.makeClouds(); scene.add(sky, clouds);
 scene.environment = gfx.bakeEnvironment(renderer); scene.environmentIntensity = 0.62;
 const sun = new THREE.DirectionalLight(0xffc795, 5.2); sun.castShadow = true;
-Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 190 });
+Object.assign(sun.shadow.camera, { left: -course.shadow, right: course.shadow, top: course.shadow, bottom: -course.shadow, near: 1, far: 190 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; scene.add(sun, sun.target);
 // A second, tight shadow map follows the climber so fingers, bricks and muscles cast crisp shadows. It adds no light of its own.
 const near = new THREE.DirectionalLight(0xffffff, 0); near.castShadow = true; near.shadow.mapSize.set(2048, 2048);
@@ -48,7 +48,7 @@ const motes = new THREE.Points(moteGeo, new THREE.ShaderMaterial({ transparent: 
 motes.frustumCulled = false; motes.renderOrder = 8; scene.add(motes);
 const bg = new THREE.InstancedBufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, .5, 0, 0, -.45, 1, 0, -.1, 0, 0, .5, -1, 0, -.1, 0, 0, -.45, 1, 0, -.1, .25, 0, -.3, 2, 0, -.55, -1, 0, -.1, -2, 0, -.55, -.25, 0, -.3], 3));
 bg.setAttribute('s', new THREE.InstancedBufferAttribute(Float32Array.from({ length: 34 * 4 }, () => Math.random()), 4)); bg.instanceCount = 34;
-const birds = new THREE.Mesh(bg, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { t: gfx.time }, vertexShader: 'attribute vec4 s;uniform float t;void main(){float a=t*(.10+s.x*.03)+s.y*1.1+floor(s.z*3.)*2.1,r=26.+s.x*22.;vec3 p=position*.36;p.y+=abs(position.x)*sin(t*(6.+s.w*2.)+s.y*20.)*.16*smoothstep(-.3,.5,sin(t*.5+s.w*6.));float c=cos(a),n=sin(a);p=vec3(p.x*c-p.z*n,p.y,p.x*n+p.z*c);p+=vec3(48.+c*r,14.+s.w*26.+sin(t*.3+s.x*9.)*2.,-14.+n*r);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}', fragmentShader: 'void main(){gl_FragColor=vec4(.10,.075,.09,1.);}' }));
+const birds = new THREE.Mesh(bg, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { t: gfx.time, at: { value: course.birds } }, vertexShader: 'attribute vec4 s;uniform float t;uniform vec3 at;void main(){float a=t*(.10+s.x*.03)+s.y*1.1+floor(s.z*3.)*2.1,r=26.+s.x*22.;vec3 p=position*.36;p.y+=abs(position.x)*sin(t*(6.+s.w*2.)+s.y*20.)*.16*smoothstep(-.3,.5,sin(t*.5+s.w*6.));float c=cos(a),n=sin(a);p=vec3(p.x*c-p.z*n,p.y,p.x*n+p.z*c);p+=at+vec3(c*r,s.w*26.+sin(t*.3+s.x*9.)*2.,n*r);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}', fragmentShader: 'void main(){gl_FragColor=vec4(.10,.075,.09,1.);}' }));
 birds.frustumCulled = false; scene.add(birds);
 // ---------- settings ----------
 const opt = { sens: 1, vol: .8, quality: 'auto', hold: false, invert: false, third: false, ...store.get('opt', {}) };
@@ -195,7 +195,7 @@ function frame(dt) {
       for (let i = 2; i <= 10; i++) { const q = pose.S.clone().lerp(want, i / 10); if (player.blocked(q.x, q.y - .15, q.y + .15, q.z, .18)) { k = (i - 1.5) / 10; break; } }
       S.boom += (k - S.boom) * Math.min(1, dt * (k < S.boom ? 14 : 3)); camera.position.lerp(pose.S.clone().lerp(want, S.boom), S.back);
     }
-  } else { const a = t * .022; camera.position.set(26 + Math.sin(a) * 5, 8.5 + Math.sin(a * .8) * 1.2, 23 - Math.sin(a) * 3); camera.lookAt(54, 16, -14); }
+  } else { const a = t * .022; camera.position.copy(course.eye(a)); camera.lookAt(course.look); }
   const portrait = camera.aspect < 1, fov = (live ? 78 + (CALM ? 0 : Math.min(14, Math.max(0, S.speed - 5) * 1.7)) : 52) + (portrait ? 10 : 0) - S.back * 16; camera.fov += (fov - camera.fov) * Math.min(1, dt * 7); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 
   climber.root.visible = live;
@@ -209,7 +209,7 @@ function frame(dt) {
   clouds.position.set(Math.round(camera.position.x / 6) * 6, gfx.CLOUD_Y, Math.round(camera.position.z / 6) * 6);
 
   // sun shadow follows the player in whole texels, so edges do not crawl
-  const c = live ? cur : cc.set(44, 8, -8), tx = 60 / sun.shadow.mapSize.x, lx = V(0, 1, 0).cross(gfx.SUN).normalize(), ly = gfx.SUN.clone().cross(lx), snap = a => Math.round(c.dot(a) / tx) * tx;
+  const c = live ? cur : cc.copy(course.focus), tx = 2 * course.shadow / sun.shadow.mapSize.x, lx = V(0, 1, 0).cross(gfx.SUN).normalize(), ly = gfx.SUN.clone().cross(lx), snap = a => Math.round(c.dot(a) / tx) * tx;
   sun.target.position.copy(lx).multiplyScalar(snap(lx)).addScaledVector(ly, snap(ly)).addScaledVector(gfx.SUN, c.dot(gfx.SUN)); sun.position.copy(sun.target.position).addScaledVector(gfx.SUN, 95);
   const n2 = live ? pose.S : c, tn = 3.4 / near.shadow.mapSize.x, sn = a => Math.round((n2.dot(a) + (a === ly ? -.28 : 0)) / tn) * tn;
   near.target.position.copy(lx).multiplyScalar(sn(lx)).addScaledVector(ly, sn(ly)).addScaledVector(gfx.SUN, n2.dot(gfx.SUN)); near.position.copy(near.target.position).addScaledVector(gfx.SUN, 30);
@@ -224,7 +224,7 @@ const put = (el, k, v) => { if (el[k] !== v) el[k] = v; };
 function hud(dt) {
   if (S.toast > 0 && (S.toast -= dt) <= 0) $('toast').classList.remove('on');
   if (S.mode !== 'play') return;
-  put($('clock'), 'textContent', clockText(S.time)); put($('alt'), 'textContent', `${Math.max(0, Math.round(player.pos.y))} m`); $('gauge').style.setProperty('--h', Math.max(0, Math.min(1, player.pos.y / 44)).toFixed(3));
+  put($('clock'), 'textContent', clockText(S.time)); put($('alt'), 'textContent', `${Math.max(0, Math.round(player.pos.y))} m`); $('gauge').style.setProperty('--h', Math.max(0, Math.min(1, player.pos.y / course.height)).toFixed(3));
   player.hands.forEach((h, i) => {
     const s = h.strength, busy = h.hold || s < .985; arcs[i].style.strokeDashoffset = (100 * (1 - s)).toFixed(1); arcs[i].parentNode.style.opacity = busy ? 1 : .28; arcs[i].classList.toggle('low', s < .3);
     put(labels[i], 'textContent', h.hold ? ((h.hold.label ?? ({ bar: 'Pole', bell: 'Rope' })[h.hold.type]) + (h.hold.crumble ? ', loose' : '')) : '');
@@ -247,7 +247,7 @@ if (best() !== null) $('best').textContent = `Your best: ${clockText(best())}`;
 
 light(0); applyQuality();
 // compile every shader before the first visible frame, off the main thread where the browser can
-camera.position.set(26, 9, 23); camera.lookAt(54, 16, -14); renderer.setRenderTarget(post.sceneRT); progress(0.88);
+camera.position.copy(course.eye(0)); camera.lookAt(course.look); renderer.setRenderTarget(post.sceneRT); progress(0.88);
 await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 12000))]); progress(0.97);
 renderer.setRenderTarget(null); frame(0.016); post.render(); progress(1);
 $('load').hidden = true; $('go').disabled = false; $('go').textContent = 'Start climbing'; show('title');

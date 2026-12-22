@@ -171,21 +171,23 @@ export function makeClouds() {
 // ---------- rock and masonry ----------
 // `brick`: flat masonry with courses hanging from `top`, breaking into rock below `base`.
 // `wall`: the modelled bricks of brickwall.js, coloured by per-vertex tone and shade.
-export function rockMaterial({ blocks = false, brick = false, wall = false, top = 0, base = 0, moss = 1, tint = 0xffffff } = {}) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0, color: tint });
+// `plaster`: lime plaster over `brick`, with a painted band [from, to]. It has come away where the vertex attribute aWear says so.
+// `tiles`: roof tiles, aTile is [across, down the slope] in metres. `paint`: vertex colours, weathered.
+export function rockMaterial({ blocks = false, brick = false, wall = false, plaster = null, tiles = false, paint = false, top = 0, base = 0, moss = 1, tint = 0xffffff } = {}) {
+  const m = new THREE.MeshStandardMaterial({ roughness: tiles || paint ? 0.72 : 0.93, metalness: 0, color: tint, vertexColors: paint });
   m.onBeforeCompile = s => {
-    s.uniforms.nTex = noiseTex; s.uniforms.gTex = gradTex; s.uniforms.uMoss = { value: moss }; s.uniforms.uCourse = { value: new THREE.Vector2(top, base) };
+    s.uniforms.nTex = noiseTex; s.uniforms.gTex = gradTex; s.uniforms.uMoss = { value: moss }; s.uniforms.uCourse = { value: new THREE.Vector2(top, base) }; s.uniforms.uBand = { value: new THREE.Vector2(...plaster ?? [0, 0]) };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute float aChalk;varying float vChalk;varying vec3 vWN;${wall ? 'attribute vec2 aBrick;varying vec2 vBrick;' : ''}`)
+      .replace('#include <common>', `#include <common>\nattribute float aChalk;varying float vChalk;varying vec3 vWN;${wall ? 'attribute vec2 aBrick;varying vec2 vBrick;' : ''}${plaster ? 'attribute float aWear;varying float vWear;' : ''}${tiles ? 'attribute vec2 aTile;varying vec2 vTile;' : ''}`)
       .replace('#include <fog_vertex>', `#include <fog_vertex>
-        vChalk=aChalk;${wall ? 'vBrick=aBrick;' : ''}{vec3 q=normal;
+        vChalk=aChalk;${wall ? 'vBrick=aBrick;' : ''}${plaster ? 'vWear=aWear;' : ''}${tiles ? 'vTile=aTile;' : ''}{vec3 q=normal;
         #ifdef USE_INSTANCING
         q=mat3(instanceMatrix)*q;
         #endif
         vWN=mat3(modelMatrix)*q;}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D nTex,gTex;uniform float uMoss;varying float vChalk;varying vec3 vWN;float gH;vec3 gG;uniform vec2 uCourse;${wall ? 'varying vec2 vBrick;' : ''}
+        uniform sampler2D nTex,gTex;uniform float uMoss;varying float vChalk;varying vec3 vWN;float gH;vec3 gG;uniform vec2 uCourse,uBand;${wall ? 'varying vec2 vBrick;' : ''}${plaster ? 'varying float vWear;' : ''}${tiles ? 'varying vec2 vTile;' : ''}
         vec3 brickCol(float t,float n){vec3 c=mix(vec3(.43,.185,.115),vec3(.70,.40,.25),smoothstep(0.,.75,t));c=mix(c,vec3(.80,.62,.44),smoothstep(.80,1.,t)*.8);return c*(.70+.55*n);}
         vec4 tri(vec3 p,vec3 w){return texture2D(nTex,p.zy)*w.x+texture2D(nTex,p.xz)*w.y+texture2D(nTex,p.xy)*w.z;}
         vec3 triG(vec3 p,vec3 w){vec2 x=texture2D(gTex,p.zy).rg-.502,y=texture2D(gTex,p.xz).rg-.502,z=texture2D(gTex,p.xy).rg-.502;return vec3(0.,x.y,x.x)*w.x+vec3(y.x,0.,y.y)*w.y+vec3(z.x,z.y,0.)*w.z;}`)
@@ -196,7 +198,7 @@ export function rockMaterial({ blocks = false, brick = false, wall = false, top 
         float crack=smoothstep(.60,.92,md.g); gG=triG(bp*.13,tw)*${wall ? '.7' : '1.5'}+triG(bp*.62,tw)*1.25+triG(bp*2.3+.3,tw)*.7;vec4 g4=tri(bp*2.3+.3,tw);float gr=g4.r*.6+g4.b*.4;
         ${blocks ? `
         vec2 bu=tw.x>.5?vFW.zy:(tw.y>.5?vFW.xz:vFW.xy); vec2 bs=vec2(1.15,.52);
-        bu+=(md.r-.5)*.05; bu/=bs; float rw=floor(bu.y); bu.x+=fract(rw*.37)*1.; vec2 id=vec2(floor(bu.x),rw),fr=abs(fract(bu)-.5)*2.;
+        bu+=(md.r-.5)*.05+step(.5,tw.y)*(big.rg-.5)*vec2(1.5,1.1); bu/=bs; float rw=floor(bu.y); bu.x+=fract(rw*.37)*1.; vec2 id=vec2(floor(bu.x),rw),fr=abs(fract(bu)-.5)*2.;
         float joint=max(smoothstep(.955,.995,fr.x),smoothstep(.90,.985,fr.y));
         vec2 jg=sign(fract(bu)-.5)*vec2(smoothstep(.93,.99,fr.x),smoothstep(.86,.98,fr.y));
         gG+=(tw.x>.5?vec3(0.,jg.y,jg.x):(tw.y>.5?vec3(jg.x,0.,jg.y):vec3(jg,0.)))*-.75;
@@ -213,7 +215,7 @@ export function rockMaterial({ blocks = false, brick = false, wall = false, top 
         rc=mix(rc,vec3(.33,.17,.15),smoothstep(.60,.90,big.g)*.40);
         rc*=(.72+.46*fi.r)*(.80+.40*gr); rc*=1.-crack*.38;
         gH=md.r*.85+fi.r*.34+fs*.55+fi.b*.07-crack*.35;`}
-        ${brick ? `{vec2 q=vec2(tw.x>.5?vFW.z:vFW.x,vFW.y-uCourse.x);q.x+=(fi.r-.5)*.012;q.y+=(fi.g-.5)*.012;q/=vec2(.6,.3);float rw=floor(q.y);q.x+=mod(rw,2.)*.5;
+        ${brick ? `{vec2 q=vec2(tw.x>.5?vFW.z:vFW.x,vFW.y-uCourse.x);q.x+=(fi.r-.5)*.012;q.y+=(fi.g-.5)*.012+(big.r-.5)*.22+(md.r-.5)*.05;q/=vec2(.6,.3);float rw=floor(q.y);q.x+=mod(rw,2.)*.5+fract(rw*.618)*.4;{float c0=floor(q.x),h0=fract(sin(c0*17.3+rw*7.7)*917.3),h1=fract(sin((c0+1.)*17.3+rw*7.7)*917.3),l=c0+(h0-.5)*.5,r=c0+1.+(h1-.5)*.5;if(q.x<l){r=l;l=c0-1.+(fract(sin((c0-1.)*17.3+rw*7.7)*917.3)-.5)*.5;}else if(q.x>r){l=r;r=c0+2.+(fract(sin((c0+2.)*17.3+rw*7.7)*917.3)-.5)*.5;}q.x=floor(l+.5)+(q.x-l)/(r-l);}
           vec2 fr=abs(fract(q)-.5)*2.,j=vec2(smoothstep(.955,.985,fr.x),smoothstep(.91,.965,fr.y));float jt=max(j.x,j.y)*(1.-step(.5,tw.y)),bt=fract(sin(dot(vec2(floor(q.x),rw),vec2(12.98,78.2)))*43758.5);
           vec3 bc=mix(brickCol(bt,fi.r*.7+gr*.3),vec3(.56,.48,.40)*(.7+.4*gr),jt);
           float mk=smoothstep(-.5,.5,vFW.y-uCourse.y+(big.r-.5)*5.+(md.r-.5)*2.);rc=mix(rc,bc,mk);vec2 jg=sign(fract(q)-.5)*j;
@@ -222,6 +224,20 @@ export function rockMaterial({ blocks = false, brick = false, wall = false, top 
           else{rc=brickCol(min(vBrick.x,1.),fi.r*.65+gr*.35);rc*=1.-smoothstep(.70,.95,fi.g)*.28;
             if(vBrick.x>1.5){float ck=smoothstep(.62,.74,fi.g);rc=mix(vec3(.40,.085,.055)*(.65+.6*fi.r),vec3(.05,.02,.02),ck*.9);}}
           rc=mix(rc,rc*vec3(.62,.60,.62),smoothstep(.5,.85,big.r)*.45);rc*=vBrick.y;gH=.75*vBrick.y;` : ''}
+        ${plaster ? `{float al=tw.x>.5?vFW.z:vFW.x,e=(big.r-.5)*1.7+(md.r-.5)*.95+(fi.r-.5)*.26+.40-vWear,on=smoothstep(0.,.03,e);
+          float sk=texture2D(nTex,vec2(al*.23,vFW.y*.011)).r,sk2=texture2D(nTex,vec2(al*.9+.3,vFW.y*.04)).r;
+          vec3 pc=mix(vec3(.60,.44,.31),vec3(.84,.71,.55),smoothstep(.25,.72,md.r*.55+big.b*.45));pc*=(.84+.24*fi.r)*(.93+.14*gr);
+          pc=mix(pc,pc*vec3(.60,.52,.47),smoothstep(.54,.82,sk*.55+sk2*.12+md.r*.33)*smoothstep(.35,.62,big.r)*.8);
+          float bd=smoothstep(0.,.02,vFW.y-uBand.x+(fi.r-.5)*.03)*smoothstep(0.,.02,uBand.y-vFW.y+(fi.r-.5)*.03);
+          pc=mix(pc,vec3(.42,.075,.045)*(.72+.5*fi.r)*(.8+.4*gr),bd*smoothstep(.30,.42,fi.r+gr*.35));
+          float ln=smoothstep(.045,.03,abs(vFW.y-uBand.x+.09))*step(.5,uBand.y);pc=mix(pc,vec3(.40,.09,.05),ln*.8);
+          rc=mix(rc*mix(1.,.50,smoothstep(-.13,-.005,e)),pc*mix(1.12,1.,smoothstep(.03,.12,e)),on);
+          gG=mix(gG,triG(vFW*.13,tw)*.45+triG(vFW*2.3+.3,tw)*.4,on)+(triG(vFW*.028,tw)*1.2+triG(vFW*.13,tw)*3.)*(smoothstep(-.02,.02,e)-smoothstep(.02,.08,e))*1.6;gH=mix(gH*mix(1.,.6,smoothstep(-.12,0.,e)),.72,on);}` : ''}
+        ${tiles ? `{vec2 tq=vTile/vec2(.27,.36);tq.y+=(md.r-.5)*.12;vec2 id=vec2(floor(tq.x),floor(tq.y));float th=fract(sin(dot(id,vec2(12.98,78.2)))*43758.5),f=fract(tq.y+th*.10),y=min(1.,wn.y);
+          rc=mix(vec3(.34,.055,.030),vec3(.60,.135,.055),th*.65+fi.r*.35);rc=mix(rc,vec3(.74,.30,.14),smoothstep(.82,1.,th)*.55);rc=mix(rc,vec3(.17,.075,.06),smoothstep(.86,.97,fract(th*7.3))*.6);
+          rc*=(.72+.5*fi.r)*(.86+.28*gr);rc*=mix(.34,1.,smoothstep(0.,.20,f))*(1.+.25*smoothstep(.80,.96,f));
+          rc=mix(rc,vec3(.30,.27,.12)*(.6+.8*fi.r),smoothstep(.56,.80,big.r+(fi.r-.5)*.4)*.55);gG=triG(vFW*2.3+.3,tw)*.6+triG(vFW*.62,tw)*.5;gH=mix(.2,.8,smoothstep(0.,.2,f));}` : ''}
+        ${paint ? `rc=vec3((.66+.52*fi.r)*(.80+.40*gr));rc=mix(rc,rc*vec3(.50,.42,.38),smoothstep(.48,.84,big.r*.6+md.r*.4)*.7);gG=triG(vFW*2.3+.3,tw)*.55+triG(vFW*.62,tw)*.5;gH=.62;` : ''}
         float ms=smoothstep(.62,.92,wn.y+(md.r-.5)*.32)*uMoss;
         rc=mix(rc,mix(vec3(.17,.17,.075),vec3(.37,.32,.14),fi.r*.7+big.r*.35),ms);
         float ch=clamp(vChalk*1.35-(1.-fi.r)*.55,0.,1.);
@@ -232,7 +248,7 @@ export function rockMaterial({ blocks = false, brick = false, wall = false, top 
         normal=normalize(normal-mat3(viewMatrix)*g*${blocks ? '.8' : '1.15'}*fade);}`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=mix(.55,1.,smoothstep(.1,.8,gH));');
   };
-  m.customProgramCacheKey = () => `rock${blocks}${brick}${wall}`;
+  m.customProgramCacheKey = () => `rock${blocks}${brick}${wall}${!!plaster}${tiles}${paint}`;
   return m;
 }
 

@@ -116,18 +116,18 @@ export function makeKit(scene, R) {
   const hangCloth = () => { shade(new THREE.Mesh(mergeGeometries(pennants), cloth)); shade(new THREE.Mesh(mergeGeometries(lines), iron)); };
 
   // a stone lantern; its flame is lit when the checkpoint is reached
+  const stand = mergeGeometries([lathe([[0, 0], [.2, 0], [.2, .08], [.09, .14], [.08, .5], [.2, .58], [.2, .62], [0, .62]], 6), lathe([[0, 1.12], [.05, 1.1], [.08, 1], [.3, .88], [.28, .85], [0, .85]], 6)]);
   const lantern = (c, x, y, z) => {
-    const g = new THREE.LatheGeometry([[0, 0], [.2, 0], [.2, .08], [.09, .14], [.08, .5], [.2, .58], [.2, .62], [0, .62]].map(a => new THREE.Vector2(...a)), 6);
-    const cap = new THREE.LatheGeometry([[0, 1.12], [.05, 1.1], [.08, 1], [.3, .88], [.28, .85], [0, .85]].map(a => new THREE.Vector2(...a)), 6);
-    const body = shade(new THREE.Mesh(mergeGeometries([g, cap]), plaster)); body.position.set(x, y, z);
+    shade(new THREE.Mesh(stand, plaster)).position.set(x, y, z);
     c.flame = new THREE.Mesh(new THREE.SphereGeometry(.09, 12, 10), new THREE.MeshBasicMaterial({ color: 0x55443a })); c.flame.position.set(x, y + .74, z); c.flame.scale.y = 1.3; scene.add(c.flame);
   };
   const coin = mergeGeometries([new THREE.TorusGeometry(.17, .035, 10, 32), new THREE.SphereGeometry(.07, 14, 10)]);
   const hangCoins = coins => coins.map(p => { const m = new THREE.Mesh(coin, gold); m.position.copy(p); m.castShadow = true; scene.add(m); return m; });
 
   // wind-shaped pines
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x4a2f24, roughness: 1 }), trunks = [], tufts = [];
-  const pine = (x, y, z, s, lean) => {
+  const barkMat = new THREE.MeshStandardMaterial({ color: 0x4a2f24, roughness: 1 }), groves = new Map();      // trees and grass in different groves can be culled apart
+  const pine = (x, y, z, s, lean, grove = '') => {
+    if (!groves.has(grove)) groves.set(grove, [[], []]); const [trunks, tufts] = groves.get(grove);
     const dir = V(Math.cos(lean), 0, Math.sin(lean)), at = (h, o) => V(x, y, z).addScaledVector(dir, o * s).add(V(0, h * s, 0));
     trunks.push(tube([at(-.2, 0), at(.7, .12), at(1.6, .02), at(2.4, .5), at(3.1, .8)], .11 * s, 20, 8));
     for (const [h, o, w] of [[3.2, .85, 1], [2.55, 1.5, .85], [2.1, -.55, .75], [1.6, .95, .6]]) {
@@ -138,16 +138,18 @@ export function makeKit(scene, R) {
       }
     }
   };
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), EU = new THREE.Euler(), C = new THREE.Color();
   const growPines = () => {
-    shade(new THREE.Mesh(mergeGeometries(trunks), barkMat));
     const leafMat = windMaterial({ roughness: 0.9, flatShading: false }, 'transformed.y+=sin(uT*1.7+instanceMatrix[3].x*2.+instanceMatrix[3].z)*.18;transformed.x+=sin(uT*2.3+instanceMatrix[3].z*2.)*.12;');
     const spike = []; for (let i = 0; i < 9; i++) { const g = new THREE.ConeGeometry(.16, 1.5, 3, 1, true); g.translate(0, .6, 0); g.rotateZ(i ? .95 : 0); g.rotateY(i * .785); spike.push(g); }
-    const inst = new THREE.InstancedMesh(mergeGeometries(spike), leafMat, tufts.length), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), C = new THREE.Color();
-    tufts.forEach(([p, s, r], i) => { Q.setFromAxisAngle(V(0, 1, 0), r * 6); inst.setMatrixAt(i, M.compose(p, Q, V(s, s * .8, s))); inst.setColorAt(i, C.setHSL(.24 + r * .05, .36, .13 + r * .11)); });
-    inst.frustumCulled = false; shade(inst);
+    const tuft = mergeGeometries(spike);
+    for (const [trunks, tufts] of groves.values()) {
+      shade(new THREE.Mesh(mergeGeometries(trunks), barkMat)); const inst = shade(new THREE.InstancedMesh(tuft, leafMat, tufts.length));
+      tufts.forEach(([p, s, r], i) => { Q.setFromAxisAngle(V(0, 1, 0), r * 6); inst.setMatrixAt(i, M.compose(p, Q, V(s, s * .8, s))); inst.setColorAt(i, C.setHSL(.24 + r * .05, .36, .13 + r * .11)); });
+    }
   };
 
-  // grass, thickest along edges and in drifts. areas: { x0, x1, z0, z1, y1, grass }
+  // grass, thickest along edges and in drifts. areas: { x0, x1, z0, z1, y1, grass, y?(x, z) }
   const blade = new THREE.BufferGeometry();
   blade.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, -.34, .5, .1, .34, .5, .1, 0, 1, .42], 3));
   blade.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, .2, 0, 1, .2, 0, 1, .2, 0, 1, .2, 0, 1, .2], 3)); blade.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]);
@@ -155,20 +157,19 @@ export function makeKit(scene, R) {
   const growGrass = areas => {
     const spots = [];
     for (const b of areas) {
-      if (b.hidden || !b.grass) continue;
       const n = (b.x1 - b.x0) * (b.z1 - b.z0) * 95 * b.grass;
       for (let i = 0; i < n; i++) {
         const x = b.x0 + .1 + R() * (b.x1 - b.x0 - .2), z = b.z0 + .1 + R() * (b.z1 - b.z0 - .2);
         const e = Math.min(x - b.x0, b.x1 - x, z - b.z0, b.z1 - z), k = fbm(x * .5, 2, z * .5) + Math.max(0, .5 - e) * .3;
-        if (k > .54 && R() < (k - .5) * 5) spots.push([x, b.y1 - .02, z, k]);
+        if (k > .54 && R() < (k - .5) * 5) spots.push([x, (b.y ? b.y(x, z) : b.y1) - .02, z, k]);
       }
     }
-    const grass = new THREE.InstancedMesh(blade, grassMat, spots.length), EU = new THREE.Euler();
+    const grass = new THREE.InstancedMesh(blade, grassMat, spots.length);
     spots.forEach(([x, y, z, k], i) => {
       Q.setFromEuler(EU.set((R() - .5) * .5, R() * 6.28, (R() - .5) * .5)); const s = .12 + R() * .2 + (k - .5) * .5;
       grass.setMatrixAt(i, M.compose(V(x, y, z), Q, V(.022, s, s))); grass.setColorAt(i, C.setHSL(.13 + R() * .07, .45, .22 + R() * .16));
     });
-    grass.receiveShadow = true; grass.frustumCulled = false; scene.add(grass);
+    grass.receiveShadow = true; scene.add(grass);
   };
 
   // distant spires, in five shapes. `aside` moves the near ones out of the way of the opening view
@@ -187,7 +188,7 @@ export function makeKit(scene, R) {
       const im = new THREE.InstancedMesh(gm, rock, 13);
       for (let i = 0; i < 13; i++) {
         const near = i < 3, a = R() * 6.28 + v, d = near ? 75 + R() * 60 : 140 + R() * R() * 900, w = near ? 7 + R() * 8 : 14 + R() * 34 + d * .02;
-        const [mx, mz] = near ? aside(a) : [0, 0], x = cx + Math.cos(a) * d + mx, z = cz + Math.sin(a) * d + mz, h = (near ? 45 : 60) + R() * (near ? 40 : 95) + d * .05;
+        const [mx, mz] = near ? aside(a, d) : [0, 0], x = cx + Math.cos(a) * d + mx, z = cz + Math.sin(a) * d + mz, h = (near ? 45 : 60) + R() * (near ? 40 : 95) + d * .05;
         im.setMatrixAt(i, M.compose(V(x, -46, z), Q.setFromAxisAngle(V(0, 1, 0), R() * 6), V(w, h, w * (.7 + R() * .5))));
       }
       im.frustumCulled = false; scene.add(im); yield;
