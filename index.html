@@ -15,7 +15,7 @@
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/shaders/CopyShader.js">
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/shaders/LuminosityHighPassShader.js">
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/utils/BufferGeometryUtils.js">
-<link rel="modulepreload" href="src/gfx.js"><link rel="modulepreload" href="src/level.js"><link rel="modulepreload" href="src/brickwall.js"><link rel="modulepreload" href="src/world.js"><link rel="modulepreload" href="src/grip.js"><link rel="modulepreload" href="src/kit.js"><link rel="modulepreload" href="src/mason.js"><link rel="modulepreload" href="src/temple.js"><link rel="modulepreload" href="src/tower.js"><link rel="modulepreload" href="src/ruins.js"><link rel="modulepreload" href="src/player.js"><link rel="modulepreload" href="src/body.js"><link rel="modulepreload" href="src/pose.js"><link rel="preload" as="fetch" href="assets/climber.json" crossorigin><link rel="modulepreload" href="src/audio.js">
+<link rel="modulepreload" href="src/gfx.js"><link rel="modulepreload" href="src/maths.js"><link rel="modulepreload" href="src/reach.js"><link rel="modulepreload" href="src/noise.js"><link rel="modulepreload" href="src/store.js"><link rel="modulepreload" href="src/level.js"><link rel="modulepreload" href="src/brickwall.js"><link rel="modulepreload" href="src/world.js"><link rel="modulepreload" href="src/grip.js"><link rel="modulepreload" href="src/kit.js"><link rel="modulepreload" href="src/mason.js"><link rel="modulepreload" href="src/temple.js"><link rel="modulepreload" href="src/tower.js"><link rel="modulepreload" href="src/ruins.js"><link rel="modulepreload" href="src/player.js"><link rel="modulepreload" href="src/body.js"><link rel="modulepreload" href="src/pose.js"><link rel="preload" as="fetch" href="assets/climber.json" crossorigin><link rel="modulepreload" href="src/audio.js">
 <style>
 :root{color-scheme:dark;--ink:#fff6ea;--deep:#2a1220;--red:#c9341c;--l:#5fd9ea;--r:#ff8a5c}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
@@ -27,9 +27,9 @@ h1{font-size:clamp(76px,15vw,176px);line-height:.84}
 section{position:fixed;inset:0;display:flex;flex-direction:column;gap:18px;padding:clamp(20px,5vw,64px);overflow:auto;background:linear-gradient(90deg,#2a1220d9,#2a122066 45%,#2a122000 75%)}
 section>:first-child{margin-top:auto}section p{margin:0;max-width:30em;text-shadow:0 1px 8px #2a122099}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-button{font:600 18px/1 Barlow,system-ui,sans-serif;color:var(--ink);background:#2a1220b3;border:0;border-radius:3px;min-height:52px;padding:0 26px;cursor:pointer}
+button,input[type=text]{font:600 18px/1 Barlow,system-ui,sans-serif;color:var(--ink);background:#2a1220b3;border:0;border-radius:3px;min-height:52px;padding:0 26px}button{cursor:pointer}
 button.main{background:var(--red);min-width:210px}button.main:hover{background:#e0432a}button:hover{background:#4a2436}button:disabled{opacity:.6;cursor:wait}
-.pick button{min-height:44px;font-size:16px;padding:0 18px}[aria-pressed=true]{background:var(--ink);color:var(--deep)}[aria-pressed=true]:hover{background:var(--ink)}.pick label{display:flex;align-items:center;gap:10px;margin-left:8px}input[type=text]{font:600 16px/1 Barlow,system-ui,sans-serif;color:var(--ink);background:#2a1220b3;border:0;border-radius:3px;min-height:44px;padding:0 12px;-webkit-user-select:text;user-select:text}.small{font-size:15px;margin-top:-8px}
+.pick button,.pick input{min-height:44px;font-size:16px;padding:0 18px}.pick input{padding:0 12px;-webkit-user-select:text;user-select:text}[aria-pressed=true]{background:var(--ink);color:var(--deep)}[aria-pressed=true]:hover{background:var(--ink)}
 :focus-visible{outline:3px solid var(--ink);outline-offset:3px}#view:focus-visible{outline:0}
 #load{width:min(330px,100%);height:5px;background:#ffffff40;--p:.08}#load::after{content:"";display:block;height:100%;background:var(--ink);transform-origin:0 0;transform:scaleX(var(--p));transition:transform .25s}
 #opts{display:flex;flex-wrap:wrap;gap:8px 26px;font-size:15px}#opts label{display:flex;align-items:center;gap:10px;min-height:44px}
@@ -42,8 +42,8 @@ dl{display:flex;flex-wrap:wrap;gap:12px 44px;margin:0}dt{font-size:15px;opacity:
 #ret{position:absolute;left:50%;top:50%;width:132px;height:132px;margin:-66px;overflow:visible}#ret g{transition:opacity .2s}#ret path{fill:none;stroke-width:4;stroke-linecap:round}#ret .bg{stroke:#2a122073;stroke-width:6}#a0{stroke:var(--l)}#a1{stroke:var(--r)}#ret .low{stroke:#ff3b30;animation:p .35s infinite alternate}@keyframes p{to{opacity:.35}}
 #t0,#t1{position:absolute;top:50%;font-size:14px;font-weight:600;transform:translateY(-50%);white-space:nowrap}#t0{right:calc(50% + 76px);color:var(--l)}#t1{left:calc(50% + 76px);color:var(--r)}
 .mark{position:absolute;left:0;top:0;opacity:0;transition:opacity .12s;--w:30px}.mark.on{opacity:1}.mark::before{content:"";position:absolute;width:var(--w);height:16px;left:calc(var(--w)/-2);top:-8px;border:2.5px solid var(--c);border-top:0;border-radius:0 0 9px 9px;box-shadow:0 1px 4px #2a122066}.mark::after{content:attr(data-k);position:absolute;top:11px;left:-9px;width:18px;text-align:center;font-weight:600;font-size:14px;line-height:18px;color:var(--deep);background:var(--c);border-radius:3px;text-shadow:none}#m0{--c:var(--l)}#m1{--c:var(--r)}
-#tip{position:absolute;left:50%;bottom:13%;transform:translateX(-50%);width:max-content;max-width:min(560px,calc(100% - 40px));text-align:center;background:#2a1220b8;padding:11px 20px;border-radius:3px;opacity:0;transition:opacity .35s;text-shadow:none}#tip.on{opacity:1}kbd{font:600 14px/1 Barlow,system-ui,sans-serif;background:var(--ink);color:var(--deep);border-radius:3px;padding:4px 8px;margin:0 2px;display:inline-block}
-#toast{position:absolute;left:0;right:0;top:15%;text-align:center;opacity:0;transform:translateY(8px);transition:.5s}#toast.on{opacity:1;transform:none}#toast b{display:block;font:800 clamp(36px,6vw,64px)/1 "Big Shoulders Display","Arial Narrow",Impact,sans-serif}
+#tip{position:absolute;left:50%;bottom:13%;transform:translateX(-50%);width:max-content;max-width:min(680px,calc(100% - 40px));text-align:center;background:#2a1220b8;padding:11px 20px;border-radius:3px;opacity:0;transition:opacity .35s;text-shadow:none}#tip.on{opacity:1}kbd{font:600 14px/1 Barlow,system-ui,sans-serif;background:var(--ink);color:var(--deep);border-radius:3px;padding:4px 8px;margin:0 2px;display:inline-block}kbd.l{background:var(--l)}kbd.r{background:var(--r)}.tap,.held,.holding .latch,body:not(.tower) .tower{display:none}.holding .held{display:inline}@media(pointer:coarse){.click{display:none}.tap{display:inline}}#tip p{margin:0}dd.seed{-webkit-user-select:text;user-select:text}summary{width:max-content;cursor:pointer;line-height:44px}
+#toast{position:absolute;left:0;right:0;top:15%;text-align:center;opacity:0;transform:translateY(8px);transition:.5s}#toast.on{opacity:1;transform:none}#toast{font:800 clamp(36px,6vw,64px)/1 "Big Shoulders Display","Arial Narrow",Impact,sans-serif}
 #pad{display:none}.touch.playing #pad{display:block}#pad button{position:fixed;width:74px;height:74px;min-height:0;padding:0;border-radius:50%;background:#2a122080;touch-action:none;font-size:16px;z-index:2}#pad .on{background:var(--red)}#bl{right:120px;bottom:132px;box-shadow:inset 0 0 0 3px var(--l)}#br{right:24px;bottom:132px;box-shadow:inset 0 0 0 3px var(--r)}#bj{right:24px;bottom:36px}#bs{right:120px;bottom:36px}#pad #bp{right:16px;top:12px;width:64px;height:44px;border-radius:3px;font-size:15px}
 #stick{position:fixed;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid #fff6ea80;opacity:0;pointer-events:none}#stick i{position:absolute;left:33px;top:33px;width:40px;height:40px;border-radius:50%;background:#fff6ea99}
 .touch #tip{bottom:auto;top:58px;font-size:15px}.touch #toast{top:26%}
@@ -53,33 +53,44 @@ dl{display:flex;flex-wrap:wrap;gap:12px 44px;margin:0}dt{font-size:15px;opacity:
 <body>
 <canvas id="view" tabindex="-1" aria-label="Game view"></canvas>
 <div id="hud">
-  <div id="stats"><span id="clock">0:00.0</span><span><i></i><span id="coins">0/9</span></span></div>
+  <div id="stats"><span id="clock">0:00.0</span><span><i></i><span id="coins"></span></span></div>
   <div id="gauge"></div><div id="alt">0 m</div>
   <svg id="ret" viewBox="-66 -66 132 132" aria-hidden="true"><circle r="2" fill="#fff6ea"/>
     <g><path class="bg" d="M-34 48A59 59 0 0 1-34-48"/><path id="a0" pathLength="100" stroke-dasharray="100 200" d="M-34 48A59 59 0 0 1-34-48"/></g>
     <g><path class="bg" d="M34 48A59 59 0 0 0 34-48"/><path id="a1" pathLength="100" stroke-dasharray="100 200" d="M34 48A59 59 0 0 0 34-48"/></g></svg>
   <span id="t0"></span><span id="t1"></span>
   <div class="mark" id="m0" data-k="L"></div><div class="mark" id="m1" data-k="R"></div>
-  <div id="tip"></div><div id="toast" role="status"><b></b><span></span></div>
+  <div id="tip">
+    <p data-tip="move" hidden><span class="click"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> run <kbd>V</kbd> view</span><span class="tap">Left thumb runs. Drag the right side to look.</span></p>
+    <p data-tip="jump" hidden><span class="click"><kbd>Space</kbd> right at the edge</span><span class="tap">Jump right at the edge</span></p>
+    <p data-tip="slide" hidden><span class="click">Hold <kbd>Ctrl</kbd> to slide</span><span class="tap">Hold Slide</span></p>
+    <p data-tip="grip" hidden>Aim at a brick with chalk. <span class="click"><span class="held">Hold </span><kbd class="l">left click</kbd> left hand <kbd class="r">right click</kbd> right hand</span><span class="tap">Tap L for your left hand, R for your right.</span></p>
+    <p data-tip="climb" hidden><span class="click"><span class="held">Let go with one hand, look up, grab again. <kbd>W</kbd> pulls you up.</span><span class="latch">Hands stay on. Look at the next brick, then <kbd class="l">left click</kbd> or <kbd class="r">right click</kbd></span></span><span class="tap">Hands stay on. Look at the next brick, then tap L or R.</span></p>
+    <p data-tip="swing" hidden>Jump, <span class="click"><span class="held">hold </span><kbd class="l">left click</kbd> or <kbd class="r">right click</kbd> to catch, <kbd>W</kbd> swing, <kbd>Space</kbd> fly</span><span class="tap">L or R to catch. Push forward to swing, Jump to fly.</span></p>
+    <p data-tip="dyno" hidden>Look up and <span class="click"><kbd>Space</kbd> to leap<span class="held">, both buttons held</span></span><span class="tap">Jump to leap</span></p>
+    <p data-tip="wallrun" hidden>Run off the edge along the wall, then jump</p>
+    <p data-tip="strength" hidden>Shallow bricks tire you. Rest on deep ones.</p>
+    <p data-tip="traverse" hidden>Cracked red bricks fall. Keep moving.</p>
+    <p data-tip="spires" hidden>Run and jump late. Short? Grab the edge.</p>
+    <p data-tip="bell" hidden>Grab the rope</p>
+  </div><div id="toast" role="status"></div>
 </div>
-<div id="pad"><div id="stick"><i></i></div><button id="bl">L</button><button id="br">R</button><button id="bj">Jump</button><button id="bs">Slide</button><button id="bp">Pause</button></div>
+<div id="pad"><div id="stick"><i></i></div><button id="bl">L</button><button id="br">R</button><button id="bj">Jump</button><button id="bs">Slide</button><button id="bp" aria-label="Pause">❚❚</button></div>
 <section id="title">
   <h1>Chalkline</h1>
-  <p class="tower" hidden>A temple has grown out of the rock, and the way up goes round the outside. Each hand is yours to place: find the bricks that have shifted, rest on the deep ones, trust the shallow ones only for a moment, and ring the bell at the top.</p>
-  <p class="ruins" hidden>Run the ruins, then climb them. Each hand is yours to place: find the bricks that have shifted, rest on the deep ones, trust the shallow ones only for a moment, and ring the bell above the clouds.</p>
-  <div class="row pick"><button id="toTower">Temple tower</button><button id="toRuins">The ruins</button><label class="tower" hidden>This tower <input id="seed" type="text" maxlength="32" size="15" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="seedHelp"></label><button class="tower another" hidden>Another tower</button></div>
-  <p class="tower small" id="seedHelp" hidden>Every name builds a different tower. Share the name and a friend climbs the same one.</p>
-  <div class="row"><button class="main" id="go" disabled>Loading the mountain</button><button id="cont" hidden>Continue</button><span id="best"></span></div>
+  <p><kbd class="l"><span class="click">left click</span><span class="tap">L</span></kbd> left hand <kbd class="r"><span class="click">right click</span><span class="tap">R</span></kbd> right hand</p>
+  <div class="row pick"><button id="toTower">Tower</button><button id="toRuins">Ruins</button><span class="row tower"><input id="seed" type="text" aria-label="Tower name" maxlength="32" size="15" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="another" aria-label="New tower" title="New tower">↻</button></span></div>
+  <div class="row"><button class="main" id="cont" hidden>Continue</button><button class="main" id="go" disabled>Loading</button><span id="best" hidden>Best <span id="bestTime"></span></span></div>
   <div id="load"></div>
-  <p id="fail" hidden>This game needs WebGL 2. Turn on hardware acceleration or try another browser.</p>
-  <div class="opts"><div id="opts">
+  <p id="noWebgl" hidden>This game needs WebGL 2. Turn on hardware acceleration or try another browser.</p>
+  <p id="offline" hidden>The climber did not load. Check your connection and reload the page.</p>
+  <details class="opts"><summary>Settings</summary><div id="opts">
     <label>Look speed <input id="sens" type="range" min=".3" max="2.5" step=".05"></label><label>Volume <input id="vol" type="range" min="0" max="1" step=".05"></label>
     <label>Graphics <select id="quality"><option value="auto">Auto</option><option value="high">High</option><option value="low">Low</option></select></label>
-    <label><input id="gripHold" type="checkbox"> Hold button to grip</label><label><input id="invert" type="checkbox"> Invert look</label><label><input id="third" type="checkbox"> Third person</label></div></div>
-  <p id="hold"></p>
+    <label><input id="gripHold" type="checkbox"> Hold to grip</label><label><input id="invert" type="checkbox"> Invert look</label><label><input id="third" type="checkbox"> Third person</label></div></details>
 </section>
-<section id="pause" hidden><h2>Paused</h2><div class="row"><button class="main" id="resume">Keep climbing</button><button id="retry">Last checkpoint</button><button id="restart">Start over</button></div><p class="tower" hidden>Tower: <b class="seed"></b></p><div class="opts"></div></section>
-<section id="won" hidden><h2>The bell is rung</h2><dl><div><dt>Time</dt><dd id="wtime"></dd></div><div><dt>Suns found</dt><dd id="wcoins"></dd></div><div><dt>Best</dt><dd id="wbest"></dd></div></dl><div class="row"><button class="main" id="again">Climb again</button><button class="tower another" hidden>Another tower</button></div><p class="tower" hidden>You climbed <b class="seed"></b>. Share the name and a friend climbs the same tower.</p></section>
+<section id="pause" hidden><h2>Paused</h2><div class="row"><button class="main" id="resume">Keep climbing</button><button id="retry">Last checkpoint</button><button id="restart">Start over</button></div><div class="opts"></div></section>
+<section id="won" hidden><h2>The bell is rung</h2><dl><div><dt>Time</dt><dd id="wtime"></dd></div><div><dt>Suns</dt><dd id="wcoins"></dd></div><div><dt>Best</dt><dd id="wbest"></dd></div><div class="tower"><dt>Tower</dt><dd class="seed"></dd></div></dl><div class="row"><button class="main" id="again">Climb again</button><button class="tower another">New tower</button></div></section>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

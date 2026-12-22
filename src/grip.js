@@ -1,10 +1,11 @@
 // How a hand takes hold of stone. Nothing here is a stored animation: the fingertips are put on the actual surface, the palm looks for
 // a place where neither it, the wrist nor the elbow cuts into the wall, and every finger is bent to connect the two.
 import * as THREE from 'three';
+import { V, clamp } from './maths.js';
 
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), D = Math.PI / 180;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), M4 = new THREE.Matrix4();
-// Flesh under the last bone of each finger, measured on the baked mesh, and the ball that stands in for a knuckle.
+const UP = V(0, 1, 0), D = Math.PI / 180;
+const M4 = new THREE.Matrix4();
+// Metres, measured on the baked mesh. PAD: flesh under each fingertip, thumb first. SINK: joint centre to palm side.
 const PAD = [0.0115, 0.0150, 0.0132, 0.0130, 0.0115], KNUCKLE = 0.0112, SINK = 0.0060;
 
 // What each grip aims for. tip: how far the pads reach in (at most). lie: how the last bone lies, 90 = flat on the edge, less = pads rolled up
@@ -26,13 +27,14 @@ export function wallFrame(h) {
   if (L) {
     const nx = L.S.n[0], nz = L.S.n[2], s = L.S.flip ? -1 : 1;
     const cell = h.lip?.cell, ledge = h.type === 'ledge';
-    return { n: V(nx, 0, nz), T: V(nz, 0, -nx), s, u: p => nz ? p.x : p.z, o: p => nz ? (p.z - L.S.at) * nz : (p.x - L.S.at) * nx, at: (u, y, o, v = V()) => nz ? v.set(u, y, L.S.at + nz * o) : v.set(L.S.at + nx * o, y, u),
+    return { n: V(nx, 0, nz), T: V(nz, 0, -nx), s, u: p => nz ? p.x : p.z, o: p => nz ? (p.z - L.S.at) * nz : (p.x - L.S.at) * nx, at: (u, y, o, v = V()) => v.set(...L.at(u, y, o)),
       surf: L.surface, edge: ledge ? u => L.edge(L.cellAt(0, u), u) : u => L.edge(cell, u), u0: h.lip?.u0 ?? -1e9, u1: h.lip?.u1 ?? 1e9, lip: h.lip };
   }
-  // a plain ledge of rock: find the drawn edge once with a few rays, then treat it as straight
   const n = V(h.n.x, 0, h.n.z).normalize(), T = V(n.z, 0, -n.x), base = h.p.dot(n), top = h.p.y;
   return { n, T, s: 1, u: p => p.dot(T), o: p => p.dot(n) - base, at: (u, y, o, v = V()) => v.copy(T).multiplyScalar(u).addScaledVector(n, base + o).setY(y), surf: (u, y) => y > (h.seen?.y ?? top) ? -0.6 : h.seen?.o ?? 0, edge: () => ({ y: h.seen?.y ?? top, o: h.seen?.o ?? 0 }), u0: -1e9, u1: 1e9, lip: null };
 }
+
+// Ruins only, where the rock is weathered: a few rays find where the edge really is.
 const ray = new THREE.Raycaster();
 export function seeLedge(h, point) {
   if (h.wall || !h.surface) return; const n = h.n, hits = []; ray.far = 0.5;
@@ -44,7 +46,7 @@ export class HandGrip {
   constructor(R) {
     this.R = R; const loc = v => V(v.dot(R.hx), v.dot(R.hy), v.dot(R.hz)); this.thumbX = Math.sign(loc(R.fingers[0].off[0]).x) || 1;
     this.f = R.fingers.map((F, i) => { const base = loc(F.off[0]), l = [1, 2, 3].map(k => F.off[k].length()), dir = loc(F.p[3].clone().sub(F.p[0])); return { base, l, spread: -Math.atan2(dir.x, Math.hypot(dir.y, dir.z)), i }; });
-    this.reachY = this.f[2].base.y; this.p = null;
+    this.p = null;
   }
   frame(y, z) { const x = y.clone().cross(z).normalize(), z2 = x.clone().cross(y).normalize(); return new THREE.Quaternion().setFromRotationMatrix(M4.makeBasis(x, y.clone().normalize(), z2)); }   // hand-local axes to world
 
@@ -64,10 +66,9 @@ export class HandGrip {
     if (lo > m) m = Math.min(lo, r); if (hi > m) m = Math.min(hi, r); if (a > m) m = Math.min(a, r); if (b > m) m = Math.min(b, r); return m > 0 ? Math.min(m, 0.06) : 0;
   }
 
-  // ---- begin a hold: choose the fingers that fit, where along the edge they go, and which way the surface faces
   take(h, point, sd) {
     const W = this.W = wallFrame(h), g = GRIPS[h.grip] ?? GRIPS.jug, upright = h.kind === 'k' || h.kind === 'n'; this.h = h; this.g = g; this.sd = sd; this.upright = upright; this.contacts = null; this.p = null; this.at = null; this.queue = null; this.point = point.clone(); this.thumb = null;
-    // b points out of the surface the pads press on, a runs along the edge towards the thumb-side fingers
+    // b points out of the gripped surface, `along` towards the thumb side
     this.b = upright ? W.T.clone().multiplyScalar(sd) : UP.clone(); this.along = upright ? UP.clone() : W.T.clone().multiplyScalar(-sd);
     this.use = h.grip === 'pocket' ? [2, 3] : h.fingers >= 4 || !h.fingers ? [1, 2, 3, 4] : h.fingers === 3 ? [1, 2, 3] : [2, 3];
   }
@@ -78,8 +79,8 @@ export class HandGrip {
   }
   // hand transform for knuckles at (out, up) from the lip, leaning by th, rolled by ro along the wall
   palm(q) {
-    const { b, along } = this, n = this.W.n, c = Math.cos(q.th), s = Math.sin(q.th), y = b.clone().multiplyScalar(c).addScaledVector(n, -s), z = n.clone().multiplyScalar(c).addScaledVector(b, s), rq = new THREE.Quaternion().setFromAxisAngle(n, q.ro); y.applyQuaternion(rq); z.applyQuaternion(rq);
-    const Q = this.frame(y, z), lip = this.seat(0, 0, 0), k3 = this.f[2].base, k = V((this.f[1].base.x + this.f[4].base.x) / 2, k3.y, k3.z).applyQuaternion(Q), pos = lip.addScaledVector(n, q.out).addScaledVector(b, q.up).sub(k); void along; return { Q, pos, y, z };
+    const { b } = this, n = this.W.n, c = Math.cos(q.th), s = Math.sin(q.th), y = b.clone().multiplyScalar(c).addScaledVector(n, -s), z = n.clone().multiplyScalar(c).addScaledVector(b, s), rq = new THREE.Quaternion().setFromAxisAngle(n, q.ro); y.applyQuaternion(rq); z.applyQuaternion(rq);
+    const Q = this.frame(y, z), lip = this.seat(0, 0, 0), k3 = this.f[2].base, k = V((this.f[1].base.x + this.f[4].base.x) / 2, k3.y, k3.z).applyQuaternion(Q), pos = lip.addScaledVector(n, q.out).addScaledVector(b, q.up).sub(k); return { Q, pos, y, z };
   }
   // how far in finger i can go at this spot: the stone behind is never quite parallel to the edge
   tipDepth(i, k) {
@@ -101,7 +102,7 @@ export class HandGrip {
     }
     if (c > cap) return c; const C = this.contacts ?? this.land(P);
     for (const i of this.use) { const T = C[i]; if (!T) { c += 0.22; continue; } t.copy(T.p).sub(P.pos).applyQuaternion(inv); const d = V().copy(T.d).applyQuaternion(inv); this.bend(this.f[i], t, Math.atan2(-d.z, d.y), o); c += o.miss * 90 + this.strain(o) * 1.1 + Math.max(0, Math.abs(o.yaw) - 0.2) * 0.8;
-      // knuckle and middle joint must clear the stone too
+      // the middle joint and the bones either side of it must clear the stone too
       const F = this.f[i], j = V(F.base.x, F.base.y + F.l[0] * Math.cos(o.a), F.base.z - F.l[0] * Math.sin(o.a) - SINK).applyQuaternion(P.Q).add(P.pos); c += this.inside(W, j, KNUCKLE) * 60;
       const j0 = V(F.base.x, F.base.y + F.l[0] * 0.5 * Math.cos(o.a), F.base.z - F.l[0] * 0.5 * Math.sin(o.a) - SINK).applyQuaternion(P.Q).add(P.pos); c += this.inside(W, j0, KNUCKLE * 1.1) * 45;
       const m = V(F.base.x, F.base.y + F.l[0] * Math.cos(o.a) + F.l[1] * 0.5 * Math.cos(o.b), F.base.z - F.l[0] * Math.sin(o.a) - F.l[1] * 0.5 * Math.sin(o.b) - SINK).applyQuaternion(P.Q).add(P.pos); c += this.inside(W, m, KNUCKLE * 0.9) * 40; }
@@ -145,8 +146,8 @@ export class HandGrip {
     let bc = near(this.p); for (const [n, d] of [['th', 0.16], ['out', 0.009], ['up', 0.011], ['ro', 0.13]]) for (const sg of [1, -1]) { const q = { ...this.p, [n]: this.p[n] + sg * d * s }; q.th = clamp(q.th, -0.25, this.upright ? 1.25 : 2.4); q.ro = clamp(q.ro, -1.0, 1.0); const c = near(q, bc); if (c < bc - 1e-4) { bc = c; this.p = q; break; } } this.cost = bc;
   }
   // fingers that found no room fold away, whichever way leaves the stone alone
-  spare(i, pos, inv) {
-    const F = this.f[i], W = this.W, Q = inv.clone().invert(), p = V(); let best = null, bc = 1e9; const was = this.fold?.[i];
+  spare(i, pos, Q) {
+    const F = this.f[i], W = this.W, p = V(); let best = null, bc = 1e9; const was = this.fold?.[i];
     for (const s of [[70, 165, 215], [84, 178, 225], [52, 135, 185], [20, 122, 190], [30, 95, 140], [-10, 95, 170], [8, 48, 76], [-16, 6, 16], [-26, 40, 80]]) {
       let c = Math.abs(s[0] - 60) * 0.0032 + (s[0] < 0 ? 0.12 : 0) + (was === s[1] ? -0.02 : 0), y = F.base.y, z = F.base.z; for (let k = 0; k < 3; k++) { y += F.l[k] * Math.cos(s[k] * D); z -= F.l[k] * Math.sin(s[k] * D); p.set(F.base.x, y, z - SINK).applyQuaternion(Q).add(pos); c += this.inside(W, p, KNUCKLE) * 26; if (k < 2) { p.set(F.base.x, y - F.l[k] * 0.5 * Math.cos(s[k] * D), z + F.l[k] * 0.5 * Math.sin(s[k] * D) - SINK).applyQuaternion(Q).add(pos); c += this.inside(W, p, KNUCKLE) * 16; } }
       if (c < bc) { bc = c; best = s; }

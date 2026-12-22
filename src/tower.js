@@ -1,48 +1,44 @@
-// The temple tower: a new one for every seed. This file decides where everything is and proves that each climb can be done;
-// temple.js builds what you see. No Math.random and no trigonometry here, so a seed gives the same tower on every machine.
+// The temple tower: a new one for every seed. This file decides where everything is; temple.js builds what you see.
+// Nothing that places stone may use Math.random, trigonometry or **, whose results differ between browsers.
 //
 // The tower is seven storeys of masonry, each set back from the one below, so every storey stands behind a terrace. You arrive on a
 // terrace, follow it round one side of the tower, turn the corner, and climb the next storey there: a spiral that uses all four faces.
-import * as THREE from 'three';
-import { rng } from './gfx.js';
-import { addBox, addHold, layFace, addLedges, holds, KINDS, checkpoints, coins, tips } from './world.js';
+import { rng } from './noise.js';
+import { COURSE as C } from './brickwall.js';
+import { BODY, chestFor } from './reach.js';
+import { addBox, addHold, layFace, addLedges, holds, KINDS, isRecess, checkpoints, coins, tips } from './world.js';
+import { V, clamp, chances } from './maths.js';
 
-const C = 0.3, STOREYS = 7;
-const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), snap = v => Math.round(v / C) * C;
+// Bump this whenever a change here, in brickwall.js or in noise.js moves a tower, so that old runs and best times are not mixed with new ones.
+export const GENERATION = 1;
+
+const STOREYS = 7;
+const snap = v => Math.round(v / C) * C;
 
 // ---------- seeds: two plain words, easy to read out to a friend. Anything typed in works too.
 const FIRST = 'amber ancient autumn brass bright broken burning calm carved cinder clear cloudy copper crimson dawn dusty early ember fallen far gilded golden green hidden high hollow honey iron ivory jade last leaning little lonely long lost misty mossy old open painted pale quiet red restless rising rough ruddy rusty salt sandy silent silver sleeping steep still stone sunlit tall thin twisted warm weathered white wild windy winter'.split(' ');
 const SECOND = 'arch banner bell bough bridge brook candle cedar cliff cloud court crane crow door dove dragon drum eagle falcon feather fern finch flame flute fox gate goat gong hawk heron hill kite ladder lamp lantern lark leopard lotus magpie monk moon moth mountain needle orchid owl peak pillar pine plum rain raven ridge river robin rook root shrine sky sparrow stair star step stork sun swallow swift thistle thread tiger tower wind wren'.split(' ');
-export const clean = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+const withoutAccents = s => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
+export const clean = s => withoutAccents(String(s ?? '')).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 32).replace(/^-+|-+$/g, '');
 export const freshSeed = (r = Math.random) => `${FIRST[Math.floor(r() * FIRST.length)]}-${SECOND[Math.floor(r() * SECOND.length)]}`;
 const shuffle = (a, R) => { for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(R() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
-const number = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h ^ (h >>> 13); };
+const number = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h ^ (h >>> 13); };
 
 // ---------- a line up a face, grown one move at a time
-// The same arms as BODY in player.js, and a hand that never needs the last few centimetres.
-export const HUMAN = { SHOULDER: 1.42, HALF: 0.2, ARM: 0.72, REACH: 0.82, LOCK: 0.13 };
-const { SHOULDER, HALF, ARM, REACH, LOCK } = HUMAN, SPARE = 0.05;
-// What each kind costs a hand per second. Only used to space out the rests, so it need not match world.js to the digit.
+const { SHOULDER, HALF, ARM } = BODY;
+// Rough drain per kind, for judging whether a line leaves enough strength.
 const COST = { s: -0.1, e: 0.06, c: 0.17, p: 0.25, t: 0.31, k: 0.19, n: 0.15 };
 
-// Can `hand` (0 is the -x side, 1 the +x side) go to p while the other holds a? Returns the chest that does it. Mirrors plan() in player.js.
-function chestFor(hand, p, a, from) {
-  const o = hand ? HALF : -HALF; let [x, y, z] = from;
-  const pull = (q, side, far) => { const dx = q.x - x - side, dy = q.y - y, dz = 0.05 - z, l = Math.sqrt(dx * dx + dy * dy + dz * dz); if (l > far) { const k = (l - far) / l; x += dx * k; y += dy * k; z += dz * k; } return l; };
-  for (let k = 0; k < 9; k++) {
-    pull(p, o, REACH - SPARE);
-    if (a) { pull(a, -o, ARM); y = Math.min(y, a.y + LOCK); } else { const dx = x - from[0], dy = y - from[1], dz = z - from[2], l = Math.sqrt(dx * dx + dy * dy + dz * dz); if (l > 0.08) { const s = 0.08 / l; x = from[0] + dx * s; y = from[1] + dy * s; z = from[2] + dz * s; } }
-    z = Math.max(z, 0.36);
-  }
-  const dx = p.x - x - o, dy = p.y - y, dz = 0.05 - z; return Math.sqrt(dx * dx + dy * dy + dz * dz) <= REACH - SPARE + 0.012 ? [x, y, z] : null;
-}
+// The same reach as in play, less the last few centimetres. Here x runs along the wall and z out of it; every hold is 5 cm proud.
+const hold3 = h => h && V(h.x, h.y, 0.05), WALL = { right: V(1, 0, 0), N: V(0, 0, 1), plane: 0, slack: 0.08, spare: 0.05, give: 0.012 };
+const reaches = (i, p, other, chest) => chestFor(i, hold3(p), hold3(other), V(...chest), WALL);
 
 // Bricks of one face spoken for by its routes, in units across and courses up. A hold needs its brick, the one above it and, for the
 // finicky kinds, a clear brick all round.
 class Face {
   constructor(w, rows) { this.w = w; this.rows = rows; this.body = new Set(); this.keep = new Set(); this.route = []; }
-  cells({ c, n, r, kind }, i) {
-    const inset = 'sec'.includes(kind) && i % 5 % 2 === 1, body = [], keep = [], fine = 'ptkn'.includes(kind) ? 1 : 0;
+  cells({ c, n, r, kind, crumble }, i) {
+    const inset = isRecess(kind, i, crumble), body = [], keep = [], fine = 'ptkn'.includes(kind) ? 1 : 0;
     for (let a = c - fine; a < c + n + fine; a++) for (let q = r - fine; q <= r + 1; q++) { const own = a >= c && a < c + n && (q === r || q === r + 1 && inset); (own ? body : keep).push(q * 100 + a); }
     return { body, keep };
   }
@@ -55,7 +51,7 @@ class Face {
 }
 
 // Someone on the wall while the route is being invented: where the hands are, where that leaves the chest, how tired each arm is.
-// x runs along the wall in metres from the face's own start, y up from the floor in courses.
+// Positions are metres from the face's start and foot; c and r count units and courses.
 class Climber {
   constructor(R, face, x0, hard) { Object.assign(this, { R, face, hard, x: x0, moves: [], hand: [null, null], power: [1, 1], chest: [x0, SHOULDER, 0.45], next: R() < 0.5 ? 0 : 1, row: 0, tired: 0, loose: 0 }); }
   kind() {
@@ -65,13 +61,13 @@ class Climber {
   }
   // Put hand i on a new hold near x = want, if the bricks are free and the body can get there.
   go(i, want, r, kind, flags = {}) { const n = KINDS[kind].units, h = { c: Math.round(want / C - n / 2), n, r, kind, hand: i, ...flags }; return this.face.fits(h) && this.take(i, h) && (this.face.add(h), true); }
-  // ... or on one the other hand has just left.
+  // ... or on a hold the other hand is on, or has just left.
   follow(i, { c, n, r, kind, crumble }, at) { return !crumble && this.take(i, { c, n, r, kind, hand: i, at }); }
   take(i, h) {                 // h.at: -1 or 1 for one end of a brick, to leave room for the other hand
     const { hand, power } = this, { c, n, r, kind } = h;
     const mid = (c + n / 2) * C, slack = 'pkn'.includes(kind) ? 0 : Math.max(0, n * C / 2 - 0.09), o = i ? HALF : -HALF, p = { x: h.at ? mid + h.at * slack * 0.8 : clamp(this.chest[0] + o, mid - slack, mid + slack), y: r * C, cost: COST[kind] }, other = hand[1 - i];
     if (other && (i ? 1 : -1) * (p.x - other.x) < 0.12 || other && (p.y < other.y - 0.35 || Math.abs(p.x - other.x) + 0.5 * Math.max(0, p.y - other.y) > 1.4)) return false;            // hands do not cross, feel about below the chest, or stretch into a star
-    if (!chestFor(i, p, other, this.chest) || hand[i] && Math.abs(p.x - hand[i].x) < 0.05 && Math.abs(p.y - hand[i].y) < 0.2) return false;
+    if (!reaches(i, p, other, this.chest) || hand[i] && Math.abs(p.x - hand[i].x) < 0.05 && Math.abs(p.y - hand[i].y) < 0.2) return false;
     const mine = kind === 's' ? Math.min(1, power[i] + 0.35) : Math.min(1, power[i] + 0.12) - p.cost * 0.9, theirs = kind === 's' ? 1 : power[1 - i] - (other ? Math.max(0, other.cost) * 0.9 : 0);      // a deep ledge gives time to shake out
     if (Math.min(mine, theirs) < 0.35) return false;
     power[i] = mine; power[1 - i] = theirs; this.tired = kind === 's' ? 0 : this.tired + 1;
@@ -94,6 +90,7 @@ class Climber {
   across(stop, climb = true) {
     const { R, hand } = this, way = stop > this.x ? 1 : 0, sign = way ? 1 : -1; let k = 0;
     if (!hand[0] && !hand[1]) { if (!this.try(30, () => this.go(way, this.x + sign * (0.15 + R() * 0.2), 5 + Math.floor(R() * 2), 'e')) || !this.try(30, () => this.go(1 - way, hand[way].x - sign * (0.4 + R() * 0.3), 5 + Math.floor(R() * 3), 'e'))) return false; }
+    else if (!hand[way]) return false;
     else if (this.next !== way && !this.try(20, () => this.go(1 - way, hand[way].x - sign * (0.45 + R() * 0.2), this.row + 1 + Math.floor(R() * 2), 'e'))) return false;
     const base = this.row, level = (r, k) => climb ? base + Math.min(3, Math.floor(k / 3)) + Math.floor(R() * 4) - 1 : clamp(r + Math.floor(R() * 4) - 1, 5, 7), lead = () => this.moves.findLast(m => m.hand === way);
     for (; sign * (stop - hand[way].x) > 0.35; k++) {
@@ -124,7 +121,7 @@ function growLine(R, face, { x0, x1 = x0, legs, hard, low = 1.0, high = face.w *
   }
   return c.row === top ? c.moves : null;
 }
-// Try, and try again on a fresh copy of the face, a little easier each time. In the end a plain ladder always goes.
+// Eases off after 40 tries and again after 90, when a climb becomes a plain ladder. A cornice has no such fallback.
 function line(R, face, want, tries = 90) {
   for (let i = 0; i < tries * 4; i++) {
     const f = face.fork(), plain = i >= tries && want.legs[0][0] === 'up', m = growLine(R, f, { ...want, hard: want.hard * (i < 40 ? 1 : i < tries ? 0.6 : 0.2), ...plain && { x1: want.x0, legs: [['up', 1]] } });
@@ -135,19 +132,20 @@ function line(R, face, want, tries = 90) {
 }
 
 export const plan = {};      // what temple.js builds and the test climbs
-export let BELL = null, view = null;
+export let view = null;
 
-export function layout(name) {
-  const R = rng(number(name)), between = (a, b) => a + (b - a) * R(), chance = p => R() < p, pick = a => a[Math.floor(R() * a.length)];
+export function layout(name, attempt) {
+  const R = rng(number(name + '~'.repeat(attempt))), { between, chance, pick } = chances(R);
   const dir = chance(0.5) ? 1 : -1;
   // Side q is counted along the way up: 0 is the sunny south, q + 1 is round the next corner. On each side s runs along the way, o outward.
-  const OUT = [[0, 1], [1, 0], [0, -1], [-1, 0]], turn = q => (((dir > 0 ? q : -q) % 4) + 4) % 4, n = q => OUT[turn(q)], letter = q => 'SENW'[turn(q)];
+  const OUT = [[0, 1], [1, 0], [0, -1], [-1, 0]], turn = q => (dir > 0 ? q : -q) & 3, n = q => OUT[turn(q)], letter = q => 'SENW'[turn(q)];
   const at = (q, s, y, o) => { const [a, b] = n(q), [c, d] = n(q + 1); return V(a * o + c * s, y, b * o + d * s); };
   const yaw = (q, s, o) => { const v = at(q, s, 0, o); return Math.atan2(-v.x, -v.z); };         // facing along (s, o)
   const sides = { o: 0, f: 1, i: 2, b: 3 };     // outward, forward, inward, back
+  const footprint = (q, s0, s1, o0, o1) => { const a = at(q, s0, 0, o0), b = at(q, s1, 0, o1); return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) }; };
   const solid = (q, s0, s1, o0, o1, y0, y1, o = {}) => {
-    const a = at(q, s0, 0, o0), b = at(q, s1, 0, o1);
-    return addBox(Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z), y1, { bottom: y0, ...o, ledges: [...(o.ledges ?? '')].map(k => letter(q + sides[k])).join(''), brick: o.brick && letter(q) });
+    const { x0, x1, z0, z1 } = footprint(q, s0, s1, o0, o1);
+    return addBox(x0, x1, z0, z1, y1, { bottom: y0, ...o, ledges: [...(o.ledges ?? '')].map(k => letter(q + sides[k])).join(''), brick: o.brick && letter(q) });
   };
 
   // ---------- heights and outlines, from the summit down. Each storey is wider than the next by a terrace on the two sides the way uses.
@@ -208,7 +206,7 @@ export function layout(name) {
     carve(L, q, b.s0, b.s1, { kind: 'bay' });
     const standO = D + (j ? 1.25 : 2.6);
     beat(b.kind === 'traverse' ? 'The traverse' : title, q, clamp(base, b.s0 + 0.4, b.s1 - 0.4), standO, floor, yaw(q, 0, -1), j ? 1.7 : 4, j ? at(q, clamp(base, b.s0 + 0.4, b.s1 - 0.4) + 1.5, floor, ext[j - 1][q] - 0.6) : at(q, b.s0 - 1.1, 0, D + 1.2));
-    const box = solid(q, b.s0, b.s1, ext[L][q], D, Y[j] - 8, Y[L], { ledges: 'o', brick: true });
+    const box = solid(q, b.s0, b.s1, D - 0.6, D, Y[j] - 8, Y[L], { ledges: 'o', brick: true });
     let up = floor, from = base;
     if (b.kind === 'staged') {     // first a buttress, then the wall behind it
       const w = 14, h = Math.min(Math.round(between(15, 18)), Math.round((Y[L] - floor) / C) - 12), s0 = clamp(snap(base - b.s0 - w * C / 2), 0, (b.w - w) * C) + b.s0, deep = 1.75, face = new Face(w, h), butt = solid(q, s0, s0 + w * C, D, D + deep, Y[j] - 0.5, floor + h * C, { ledges: 'o', brick: true });
@@ -221,7 +219,7 @@ export function layout(name) {
     const rows = Math.round((Y[L] - up) / C), face = new Face(b.w, rows), wide = b.w * C, x0 = clamp(from - b.s0, 1.2, wide - 1.2), far = x0 < wide / 2 ? wide - 1.4 : 1.4;
     const legs = { straight: [['up', 1]], staged: [['up', 1]], dyno: [['up', 0.45], ['dyno'], ['up', 1]], loose: [['up', 0.35], ['loose', 3], ['up', 0.7], ['loose', 2], ['up', 1]], traverse: [['up', 0.3], ['across', far - x0], ['up', 1]], long: [['up', 0.28], ['across', (far - x0) * 0.6], ['loose', 2], ['up', 0.62], ['dyno'], ['up', 1]] }[b.kind];
     const main = line(R, face, { x0, x1: b.kind === 'traverse' ? far : clamp(x0 + between(-1, 1), 1.2, wide - 1.2), legs, hard });
-    // where there is room, a second way: gentler low on the tower, meaner higher up
+    // a second way where there is room: harder than the main line on the two lowest storeys, easier above
     let other = null; const xs = main.map(mid), lo = Math.min(...xs), hi = Math.max(...xs), [g0, g1] = lo > wide - hi ? [1, lo - 0.9] : [hi + 0.9, wide - 1];
     if (g1 - g0 > 1.1) other = line(R, face, { x0: (g0 + g1) / 2, legs: [['up', 1]], hard: j < 2 ? 0.55 : 0.1, low: g0, high: g1, extra: true });
     const steps = lay(q, box, b.s0, up - C * (j ? 1 : 2), face, main);
@@ -235,9 +233,9 @@ export function layout(name) {
     // ---------- along the terrace to the next corner
     if (L === STOREYS) { base = end; break; }
     const inner = ext[L][q], outer = ext[j][q], corner = ext[L][(q + 1) % 4], mo = Math.min(outer - 1.1, inner + 1.25), p = (s, o = mo) => xz(at(q, s, 0, o));
-    beat(null, q, end, mo, Y[L], yaw(q, 1, 0), 1.5, at(q, Math.max(end - 1.7, 0.4 - ext[L][(q + 3) % 4]), Y[L], inner + 0.42)); const me = checkpoints.at(-1), T = []; let y = Y[L], s = end + 1.6;
+    beat(null, q, end, mo, Y[L], yaw(q, 1, 0), 1.5 + (other ? Math.abs(mid(other.at(-1)) - mid(main.at(-1))) : 0), at(q, Math.max(end - 1.7, 0.4 - ext[L][(q + 3) % 4]), Y[L], inner + 0.42)); const me = checkpoints.at(-1), T = []; let y = Y[L], s = end + 1.6;
     const room = corner - s;
-    // what fits, least used first. `tail` is the floor needed beyond the far edge, where nothing follows to provide it.
+    // a weighted draw that favours what this tower has used least. `tail` is the floor needed past the far edge.
     const used = plan.used, menu = [
       { id: 'poles', len: 16.2, n: 3, tail: 0.9 }, { id: 'poles', len: 11.8, n: 2, tail: 0.9 }, { id: 'wallrun', len: between(8.8, 10), tail: 0.6 }, { id: 'stairs', len: 10.6, tail: 0.1 }, { id: 'cornice', len: clamp(room - 2.8, 4.4, between(5.4, 7)), tail: 2.7 },
       { id: 'gaps', len: between(9.2, 10.2), tail: 0 }, { id: 'gap', len: between(3.2, 3.9), tail: 0 }, { id: 'slide', len: 4.6, tail: 0 },
@@ -245,7 +243,7 @@ export function layout(name) {
     let left = room; const run = [], twins = [['gap', 'gaps'], ['stairs', 'gaps']];
     for (let k = 0; k < 3; k++) {
       const can = menu.filter(m => m.len + Math.min(m.tail, ...run.map(r => r.tail)) + (run.length ? 3.4 : 0) <= left && !run.some(r => r.id === m.id || twins.some(t => t.includes(r.id) && t.includes(m.id))) && !(m.id === 'slide' && j > 4)); if (!can.length) break;
-      const w = can.map(m => m.len ** 1.5 / (1 + 4 * (used[m.id] ?? 0)) * (k && m.len < 5 ? 2.5 : 1)); let t = R() * w.reduce((a, b) => a + b), i = 0; while ((t -= w[i]) > 0 && i < w.length - 1) i++;
+      const w = can.map(m => m.len * Math.sqrt(m.len) / (1 + 4 * (used[m.id] ?? 0)) * (k && m.len < 5 ? 2.5 : 1)); let t = R() * w.reduce((a, b) => a + b), i = 0; while ((t -= w[i]) > 0 && i < w.length - 1) i++;
       run.push(can[i]); used[can[i].id] = (used[can[i].id] ?? 0) + 1; left -= can[i].len + (run.length > 1 ? 3.4 : 0);
     }
     run.sort((a, b) => b.tail - a.tail || a.len - b.len); left -= run.at(-1)?.tail ?? 0;
@@ -292,12 +290,12 @@ export function layout(name) {
 
   // ---------- the summit
   { const q = (STOREYS - 1) % 4, e = ext[STOREYS], y = Y[STOREYS], cx = at(q, (e[(q + 1) & 3] - e[(q + 3) & 3]) / 2, y, (e[q] + 2.4 - e[(q + 2) & 3]) / 2);
-    BELL = V(cx.x, y + 3.2, cx.z); plan.summit = { x: cx.x, z: cx.z, y }; beat('The shrine', q, base, ext[STOREYS - 1][q] - 1.3, y, Math.atan2(-(cx.x - at(q, base, 0, e[q] + 1.1).x), -(cx.z - at(q, base, 0, e[q] + 1.1).z)), 1.6, at(q, base - 1.8 * Math.sign(base || 1), y, ext[STOREYS - 1][q] - 0.7));
+    plan.summit = { x: cx.x, z: cx.z, y }; beat('The shrine', q, base, ext[STOREYS - 1][q] - 1.3, y, Math.atan2(-(cx.x - at(q, base, 0, e[q] + 1.1).x), -(cx.z - at(q, base, 0, e[q] + 1.1).z)), 1.6, at(q, base - 1.8 * Math.sign(base || 1), y, ext[STOREYS - 1][q] - 0.7));
     addHold(V(cx.x, y + 1.55, cx.z), V(0, 0, 0), 'bell', { t: V(0, 1, 0), hw: 0.3 }); act({ do: 'bell', at: [cx.x, cx.z], y: y + 1.6 }); teach('bell', V(cx.x - 6, y - 0.3, cx.z - 6), V(cx.x + 6, y + 5, cx.z + 6)); }
 
-  // ---------- roofs, galleries and columns. Each storey has a character; no two neighbours share one.
+  // ---------- roofs, galleries and columns. Each storey has a character; no two neighbours share one
   const themes = ['foot', ...shuffle(['cloister', 'banners', 'timber', 'ruin', 'cloister'], R), 'sanctum'], eaves = [], galleries = [], posts = [];
-  for (let i = 2; i < STOREYS; i++) if (themes[i] === themes[i - 1]) themes[i] = 'banners';
+  for (let i = 2; i < STOREYS; i++) if (themes[i] === themes[i - 1]) themes[i] = themes[i + 1] === 'banners' ? 'timber' : 'banners';
   const free = (from, to, cuts) => cuts.reduce((l, [a, b]) => l.flatMap(([x, y]) => b <= x || a >= y ? [[x, y]] : [[x, a], [b, y]].filter(([m, n]) => n - m > 0.9)), [[from, to]]);
   for (let j = 0; j < STOREYS; j++) {
     const L = j + 1, style = { foot: null, cloister: [2.2, 1.1], banners: chance(0.7) ? [1.6, 0.8] : null, timber: [2.6, 1.25], ruin: [1.9, 0.95], sanctum: [2.0, 1.0] }[themes[j]]; if (!style && !(j && !eaves.some(e => e.j === j - 1))) continue;
@@ -310,8 +308,8 @@ export function layout(name) {
     for (let q = 0; q < 4; q++) { const a = list[q].find(e => e.front), b = list[(q + 1) % 4].find(e => e.back); if (a) a.hip1 = !!b; if (b) b.hip0 = !!a; }
     eaves.push(...list.flat());
   }
-  for (const e of eaves) { const a = e.s0 - (e.hip0 ? e.reach * 0.6 : 0), b = e.s1 + (e.hip1 ? e.reach * 0.6 : 0), o = ext[e.j][e.q]; solid(e.q, a, b, o, o + e.reach * 0.5, e.y - 0.8, e.y - e.drop * 0.42, { hidden: true }); solid(e.q, a, b, o + e.reach * 0.5, o + e.reach * 0.95, e.y - 1.2, e.y - e.drop * 0.8, { hidden: true }); }
-  // Past the foot of each climb the terrace runs on to its far corner: a covered walk, or open floor for a tree and a shrine.
+  for (const e of eaves) { const a = e.s0 - (e.hip0 ? e.reach * 0.6 : 0), b = e.s1 + (e.hip1 ? e.reach * 0.6 : 0), o = ext[e.j][e.q]; solid(e.q, a, b, o, o + e.reach * 0.5, e.y - 0.8, e.y - e.drop * 0.42, { hidden: true }); solid(e.q, a, b, o + e.reach * 0.5, o + e.reach * 0.95, e.y - e.drop * 0.8 - 0.4, e.y - e.drop * 0.8, { hidden: true }); }
+  // Past the foot of each climb the terrace runs on to its far corner: a covered walk, or open floor for a tree.
   for (let j = 1; j < STOREYS; j++) {
     const b = bays[j], q = b.q, s0 = Math.max(b.s1 + 1.6, ...ring[j][q].filter(p => p.top !== Y[j]).map(p => p.s1 + 0.3)), s1 = ext[j][(q + 1) % 4] - 0.3; if (s1 - s0 < 3) continue;
     const g = { j, q, s0, s1, o0: ext[j][q], o1: ext[j - 1][q], y: Y[j], roof: themes[j] === 'cloister' || themes[j] === 'timber' || chance(0.35), at: [] }, n = Math.max(1, Math.round((s1 - s0) / 2.5)); galleries.push(g);
@@ -328,11 +326,14 @@ export function layout(name) {
   // ---------- turn the plan into solid stone
   for (let l = 1; l <= STOREYS; l++) {
     const e = ext[l]; solid(0, -e[3], e[1], -e[2], e[0], l === 1 ? -34 : Y[l - 1] - 0.5, Y[l]);
-    for (let q = 0; q < 4; q++) for (const p of ring[l][q]) if (p.kind !== 'bay' && ext[l - 1][q] - e[q] > 1e-6) solid(q, p.s0, p.s1, e[q], ext[l - 1][q], l === 1 ? -34 : Y[l - 1] - 0.5, p.top);
+    for (let q = 0; q < 4; q++) if (ext[l - 1][q] - e[q] > 1e-6) ring[l][q].forEach((p, i, side) => {
+      const farEdge = p.kind !== 'breach' && side[i - 1]?.kind === 'breach';      // the edge you reach for when a jump falls short
+      solid(q, p.s0, p.s1, e[q], ext[l - 1][q], l === 1 ? -34 : Y[l - 1] - 0.5, p.top, { ledges: farEdge ? 'b' : '' });
+    });
   }
   for (const k of kerbs) if (k.s1 - k.s0 > 0.4) solid(k.q, k.s0, k.s1, k.o - 0.28, k.o, k.y - 0.2, k.y + 0.24, { hidden: true });
   for (const w of stops) solid(w.q, w.s0, w.s1, w.o - 0.4, w.o, w.y - 0.5, w.y + w.h);
   addLedges();
-  Object.assign(plan, { name, dir, Y, ext, ring, bays, beats, kerbs, stops, slabs, beams, islands, themes, eaves, galleries, stupas, gate, at, solid, letter, n, STOREYS, view });
+  Object.assign(plan, { name, dir, Y, ext, ring, bays, beats, kerbs, stops, slabs, beams, islands, themes, eaves, galleries, stupas, gate, at, footprint, n, STOREYS });
   const h = Y[STOREYS]; view = { height: h, drop: 3.4, steps: 150, birds: V(0, h * 0.55, 0), look: V(-29, h * 0.45, 0), upright: V(0, h * 0.42, 0), focus: V(0, h * 0.45, 0), shadow: 46, eye: a => V(34 + Math.sin(a) * 6, h * 0.30 + Math.sin(a * 0.8) * 1.5, 92 - Math.sin(a) * 3) };
 }

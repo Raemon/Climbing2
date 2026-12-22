@@ -8,12 +8,14 @@ export class Frame {
   constructor(o, S, O) { this.c = o; this.S = S; this.O = O; this.flip = -S[1] * O[0] + S[0] * O[1] < 0; }
   x(s, o) { return this.c[0] + this.S[0] * s + this.O[0] * o; }
   z(s, o) { return this.c[1] + this.S[1] * s + this.O[1] * o; }
+  // the same wall seen end on: along becomes out
+  get endOn() { return new Frame(this.c, this.O, this.S); }
   // the same place turned by `a` about a point on it
   turn(s, o, a) { const c = Math.cos(a), k = Math.sin(a), { S, O } = this; return new Frame([this.x(s, o), this.z(s, o)], [S[0] * c + O[0] * k, S[1] * c + O[1] * k], [O[0] * c - S[0] * k, O[1] * c - S[1] * k]); }
 }
 
 class Heap { constructor() { this.p = []; this.n = []; this.i = []; this.extra = {}; } }
-// extra vertex data each material wants: name, size and default
+// extra vertex data per material: name and size
 const EXTRA = { plaster: ['aWear', 1], tiles: ['aTile', 2], paint: ['color', 3], cloth: ['color', 3] };
 
 export class Mason {
@@ -82,9 +84,9 @@ export class Mason {
   // Turn everything written so far into meshes. mats(name) gives the material.
   *build(mats, add) {
     for (const [k, h] of this.heaps) {
-      if (!h.i.length) continue; const g = new THREE.BufferGeometry(), f = (n, a, c) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), c)), [part, mat] = k.split('|'); f('position', h.p, 3); f('normal', h.n, 3);
+      if (!h.i.length) continue; const g = new THREE.BufferGeometry(), f = (n, a, c) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, c)), [part, mat] = k.split('|'); f('position', h.p, 3); f('normal', h.n, 3);
       const e = EXTRA[mat.split('.')[0]]; if (e) f(e[0], h.extra[e[0]], e[1]); if (h.extra.uv) f('uv', h.extra.uv, 2);
-      g.setIndex(h.p.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(h.i), 1) : new THREE.BufferAttribute(new Uint16Array(h.i), 1)); add(new THREE.Mesh(g, mats(mat)), part, mat); yield;
+      g.setIndex(h.i); add(new THREE.Mesh(g, mats(mat)), part, mat); yield;
     }
   }
 }

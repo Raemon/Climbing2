@@ -5,17 +5,19 @@ import { clean, freshSeed } from './tower.js';
 import { Player } from './player.js';
 import { loadClimber, ClimberBody } from './body.js';
 import { Pose } from './pose.js';
+import { store } from './store.js';
+import { V, clamp } from './maths.js';
 import { sfx, startAudio, setVolume, audioFrame } from './audio.js';
 
-const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const $ = id => document.getElementById(id);
+const failWith = id => { $('load').hidden = true; $(id).hidden = false; };
 const TOUCH = matchMedia('(pointer: coarse)').matches, CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('chalkline.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('chalkline.' + k, JSON.stringify(v)); } catch { /* storage off */ } } };
 const progress = f => { $('load').style.setProperty('--p', f); };
 const breathe = () => new Promise(r => setTimeout(r));
 
 const climberFiles = loadClimber('assets/'); climberFiles.catch(() => {});   // fetched while the level is being built, awaited below
 let renderer;
-try { renderer = gfx.makeRenderer($('view')); } catch { $('load').hidden = true; $('fail').hidden = false; throw new Error('WebGL2 unavailable'); }
+try { renderer = gfx.makeRenderer($('view')); } catch { failWith('noWebgl'); throw new Error('WebGL2 unavailable'); }
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(78, 1, 0.04, 2600);
 scene.fog = new THREE.Fog(0xffffff);                    // switches on the atmosphere patch in gfx.js
 const sky = gfx.makeSky(), clouds = gfx.makeClouds(); scene.add(sky, clouds);
@@ -31,7 +33,7 @@ const post = gfx.makePost(renderer, scene, camera);
 // ---------- build, in slices ----------
 progress(0.35);
 let level; { const it = buildLevel(scene); let i = 0, r, last = performance.now(); while (!(r = it.next()).done) { i++; if (performance.now() - last > 30) { progress(0.35 + Math.min(1, i / course.steps) * 0.4); await breathe(); last = performance.now(); } } level = r.value; }
-const climber = await climberFiles.then(d => new ClimberBody(d.data, d.skin, d.detail, !TOUCH)).catch(e => { $('load').hidden = true; $('fail').textContent = 'The climber did not load. Check your connection and reload the page.'; $('fail').hidden = false; throw e; }), pose = new Pose(climber); scene.add(climber.root);
+const climber = await climberFiles.then(d => new ClimberBody(d.data, d.skin, d.detail, !TOUCH)).catch(e => { failWith('offline'); throw e; }), pose = new Pose(climber); scene.add(climber.root);
 progress(0.8); await breathe();
 
 // ---------- particles, dust and birds ----------
@@ -65,11 +67,11 @@ addEventListener('resize', applyQuality);
 
 // ---------- game state ----------
 const S = { mode: 'title', time: 0, fade: 0, dead: 0, speed: 0, roll: 0, shake: 0, back: 0, boom: 1, beat: 0, bell: 0, bellV: 0, tip: '', toast: 0 };
-const player = new Player(event), best = () => store.get(course.key('best'), null);
+const player = new Player(event, course.drop), best = () => store.get(course.key('best'), null);
 const clockText = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
-function toast(a, b = '') { $('toast').querySelector('b').textContent = a; $('toast').querySelector('span').textContent = b; $('toast').classList.add('on'); S.toast = 2.8; }
+function toast(text) { $('toast').textContent = text; $('toast').classList.add('on'); S.toast = 2.8; }
 function event(e, d) {
-  if (e === 'grab') { const small = d.hold.type === 'crimp'; sfx.grab(small); burst(d.point, small ? 6 : 12, .9, .1); S.shake = .25; if (d.hold.type === 'bell') S.bellV = 3; navigator.vibrate?.(12); }
+  if (e === 'grab') { const small = d.hold.depth < .09; sfx.grab(small); burst(d.point, small ? 6 : 12, .9, .1); S.shake = .25; if (d.hold.type === 'bell') S.bellV = 3; navigator.vibrate?.(12); }
   if (e === 'release') { if (d.why === 'slip') { sfx.crumble(); S.shake = .8; } else sfx.release(); if (!opt.hold && d.why !== 'open') input.latch[d.hand] = d.why === 'leap'; }
   if (e === 'leap' && !opt.hold) input.latch = [true, true];   // both hands reach for the next hold
   if (e === 'mantle') input.latch = [false, false];
@@ -77,49 +79,54 @@ function event(e, d) {
   if (e === 'mantle') { sfx.mantle(); burst(d.point, 6, .7, .1); } if (e === 'slide') { sfx.slide(); burst(player.pos, 12, 1.4, .16); }
   if (e === 'crumble') { sfx.crumble(); d.hold.mesh.visible = false; burst(d.hold.p, 26, 2.4, .05, 1); burst(d.hold.p, 14, 1.2, .2); }
   if (e === 'restore') { d.hold.mesh.visible = true; }
-  if (e === 'checkpoint') { sfx.checkpoint(); toast(checkpoints[d.i].name, `${Math.round(player.pos.y)} m · ${clockText(S.time)}`); light(d.i); save(); }
-  if (e === 'coin') { sfx.coin(); level.coinMeshes[d.i].visible = false; burst(coins[d.i], 14, 1.6, .09); $('coins').textContent = `${player.got.size}/${coins.length}`; }
+  if (e === 'checkpoint') { sfx.checkpoint(); toast(checkpoints[d.i].name); light(d.i); save(); }
+  if (e === 'coin') { sfx.coin(); level.coinMeshes[d.i].visible = false; burst(coins[d.i], 14, 1.6, .09); }
   if (e === 'fall' && !S.dead && S.mode === 'play') { S.dead = 1; sfx.fall(); }
   if (e === 'finish') { sfx.finish(); S.mode = 'won'; setTimeout(win, 2600); }
 }
 const light = n => checkpoints.forEach((c, i) => c.flame?.material.color.setRGB(...(i <= n ? [7, 3.2, 1] : [.09, .06, .05])));
 // The run is also kept in this browser, because Ctrl+W (crouch plus run) closes the tab on Windows and Linux.
-const save = () => { if (player.cp) { store.set(course.key('run'), { cp: player.cp, time: S.time, got: [...player.got] }); store.set('course', course.id); store.set('seed', course.seed || null); } snapshot(); };      // an unfinished tower is the one you come back to
+const keepSeed = seed => { if (seed) store.set('seed', seed); };
+const save = () => { if (player.cp) { store.set(course.key('run'), { cp: player.cp, time: S.time, got: [...player.got] }); store.set('course', course.id); keepSeed(course.seed); } snapshot(); };      // an unfinished tower is the one you come back to
 function restore(d) {
-  reset(); player.cp = Math.max(0, Math.min(checkpoints.length - 1, d.cp | 0)); player.got = new Set(d.got || []); player.respawn(); S.time = +d.time || 0; light(player.cp);
-  player.got.forEach(i => { if (level.coinMeshes[i]) level.coinMeshes[i].visible = false; }); $('coins').textContent = `${player.got.size}/${coins.length}`;
+  reset(); player.cp = Math.max(0, Math.min(checkpoints.length - 1, d.cp | 0)); player.got = new Set(d.got || []); toCheckpoint(); S.time = +d.time || 0; light(player.cp);
+  player.got.forEach(i => { if (level.coinMeshes[i]) level.coinMeshes[i].visible = false; });
 }
 addEventListener('beforeunload', e => { if (S.mode === 'play' && player.cp) e.preventDefault(); });
 const snapshot = () => window.claude?.hot?.snapshot?.(() => ({ course: course.key(''), cp: player.cp, time: S.time, got: [...player.got], playing: S.mode === 'play' || S.mode === 'pause' }));
 function win() {
-  store.set(course.key('run'), null); store.set('seed', null);
+  store.set(course.key('run'), null); if (course.seed) store.set('seed', null);
   const b = best(), t = S.time, rec = b === null || t < b; if (rec) store.set(course.key('best'), t);
-  document.exitPointerLock?.(); show('won'); $('wtime').textContent = clockText(t); $('wcoins').textContent = `${player.got.size} of ${coins.length}`; $('wbest').textContent = rec ? 'New best' : clockText(b);
+  document.exitPointerLock?.(); show('won'); $('wtime').textContent = clockText(t); $('wcoins').textContent = `${player.got.size}/${coins.length}`; $('wbest').textContent = rec ? 'New' : clockText(b);
 }
+function toCheckpoint() { player.respawn(); prev.copy(player.pos); input.latch = [false, false]; pose.first = true; }
+
 function reset() {
-  player.cp = 0; player.got.clear(); player.done = false; player.respawn(); S.time = 0; S.dead = 0; light(0); $('coins').textContent = `0/${coins.length}`;
-  level.coinMeshes.forEach(m => (m.visible = true)); holds.forEach(h => h.mesh && (h.mesh.visible = true)); input.latch = [false, false];
+  player.cp = 0; player.got.clear(); player.done = false; toCheckpoint(); S.time = 0; S.dead = 0; light(0);
+  level.coinMeshes.forEach(m => (m.visible = true));
 }
 function show(id) { for (const k of ['title', 'pause', 'won']) $(k).hidden = k !== id; document.body.classList.toggle('playing', !id); if (id === 'pause' || id === 'title') (id === 'title' ? $('title') : $('pause')).querySelector('.opts').append($('opts')); }
 function play(fresh) {
+  if (leaving) return;      // the click that confirms a typed name also lands on Start
   if (fresh) { reset(); store.set(course.key('run'), null); } startAudio(); setVolume(opt.vol); S.mode = 'play'; show(null); save(); $('view').focus();
   if (!TOUCH) capture();
 }
 // Capturing the mouse recentres it, which browsers report as one huge movement. Ignore motion until that settles.
 let settle = 0;
 function capture() { settle = performance.now() + 350; try { $('view').requestPointerLock()?.catch?.(() => {}); } catch { /* play on with a free cursor */ } }
-function pause() { if (S.mode !== 'play') return; S.mode = 'pause'; input.clear(); document.exitPointerLock?.(); show('pause'); }
+function pause() { if (S.mode !== 'play') return; S.mode = 'pause'; input.clear(); input.kept = player.hands.map(h => opt.hold && !!h.hold); document.exitPointerLock?.(); show('pause'); }
 
 // ---------- input ----------
 const keys = new Set();
-const input = { mouse: [false, false], latch: [false, false], press: [false, false], arm: [0, 0], touch: { mx: 0, mz: 0, jump: false, slide: false, grip: [false, false] }, jump: false, last: [false, false], unlocked: [0, 0], clear() { keys.clear(); this.press = [false, false]; this.mouse = [false, false]; this.jump = false; Object.assign(this.touch, { mx: 0, mz: 0, slide: false, jump: false, grip: [false, false] }); } };
+// `kept`: hands left on the wall by a pause, which stay until their button is pressed again
+const input = { kept: [false, false], mouse: [false, false], latch: [false, false], press: [false, false], arm: [0, 0], touch: { mx: 0, mz: 0, jump: false, slide: false, grip: [false, false] }, jump: false, last: [false, false], unlocked: [0, 0], clear() { keys.clear(); this.press = [false, false]; this.mouse = [false, false]; this.jump = false; Object.assign(this.touch, { mx: 0, mz: 0, slide: false, jump: false, grip: [false, false] }); } };
 const turn = (dx, dy) => { const k = .0021 * opt.sens; player.yaw -= dx * k; player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - dy * k * (opt.invert ? -1 : 1))); };
 addEventListener('keydown', e => {
   if (S.mode !== 'play') return; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) || e.ctrlKey) e.preventDefault();
   if (e.code === 'Space' && !e.repeat) input.jump = true; if (e.code === 'KeyQ' && !e.repeat) input.press[0] = true; if (e.code === 'KeyE' && !e.repeat) input.press[1] = true; if (e.code === 'KeyV' && !e.repeat) { opt.third = !opt.third; $('third').checked = opt.third; store.set('opt', opt); } if (e.code === 'KeyR' && !e.repeat) S.dead ||= 1; if (e.code === 'KeyP' || e.code === 'Escape') pause(); keys.add(e.code);
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { input.clear(); pause(); });
-addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('contextmenu', e => { if (e.target !== $('seed')) e.preventDefault(); });
 $('view').addEventListener('mousedown', e => { if (S.mode !== 'play' || TOUCH) return; if (!document.pointerLockElement) capture(); const i = e.button === 2 ? 1 : e.button === 0 ? 0 : -1; if (i >= 0) input.mouse[i] = input.press[i] = true; e.preventDefault(); });
 addEventListener('mouseup', e => { if (e.button === 0) input.mouse[0] = false; if (e.button === 2) input.mouse[1] = false; });
 addEventListener('mousemove', e => { if (S.mode !== 'play' || TOUCH) return; if (performance.now() > settle && Math.max(Math.abs(e.movementX), Math.abs(e.movementY)) < 240) turn(e.movementX, e.movementY); const x = e.clientX / innerWidth, y = e.clientY / innerHeight; input.unlocked = document.pointerLockElement ? [0, 0] : [x < .06 ? -1 : x > .94 ? 1 : 0, y < .05 ? -1 : y > .95 ? 1 : 0]; });
@@ -143,6 +150,7 @@ function readInput(dt) {
   let raw = [input.mouse[0] || k('KeyQ') || t.grip[0], input.mouse[1] || k('KeyE') || t.grip[1]], slide = k('ControlLeft') || k('ControlRight') || k('KeyC') || t.slide, held = k('Space') || t.jump, walk = k('ShiftLeft') || k('ShiftRight');
   const g = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
   if (g) { const dz = v => Math.abs(v) < .16 ? 0 : v, b = i => g.buttons[i]?.pressed || g.buttons[i]?.value > .35; mx += dz(g.axes[0]); mz -= dz(g.axes[1]); turn(dz(g.axes[2]) * dt * 1300, dz(g.axes[3]) * dt * 950); raw = [raw[0] || b(6) || b(4), raw[1] || b(7) || b(5)]; slide ||= b(1); if (b(0)) { held = true; if (!padJump) input.jump = true; } padJump = b(0); }
+  raw.forEach((pressed, i) => { if (pressed || !player.hands[i].hold) input.kept[i] = false; });
   // Click to grip: a click puts that hand on the brick it is aimed at and it stays there. Click again to move it on.
   if (!opt.hold) {
     raw.forEach((r, i) => {
@@ -158,24 +166,14 @@ function readInput(dt) {
   }
   input.press = [false, false];
   const j = input.jump; input.jump = false; const cl = v => Math.max(-1, Math.min(1, v));
-  return { mx: cl(mx), mz: cl(mz), jump: j, jumpHeld: held, sprint: !walk, slide, grip: opt.hold ? raw : input.latch.slice(), latched: !opt.hold, follow: true };
+  return { mx: cl(mx), mz: cl(mz), jump: j, jumpHeld: held, sprint: !walk, slide, grip: opt.hold ? raw.map((pressed, i) => pressed || input.kept[i]) : input.latch.slice(), latched: !opt.hold, follow: true };
 }
-
-// ---------- tips ----------
-const L = '<kbd>left click</kbd>', RR = '<kbd>right click</kbd>';
-const K = TOUCH ? { move: 'Left thumb moves. Drag the right side to look.', jump: 'Jump late, right at the edge.', slide: 'Hold Slide under the beam, or grab its top.', grip: 'Aim at any brick that sticks out, or a gap. Tap L for the left hand, R for the right.', climb: 'Your hands stay on. Look up at the next brick and tap L or R to move that hand.', swing: 'Tap L or R near a pole to catch it. Push forward to swing, Jump to fly.', dyno: 'Only slivers above. Look up and Jump: your hands will catch.' }
-  : { move: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to run. Look with the mouse, trackpad or arrow keys. <kbd>V</kbd> shows you from behind.', jump: '<kbd>Space</kbd> to jump. Leave it late, right at the edge.', slide: 'Hold <kbd>Ctrl</kbd> to slide under the beam, or climb over it',
-    get grip() { return `Aim at any brick that sticks out, or a gap. Left hand: ${opt.hold ? 'hold ' : ''}${L}. Right hand: ${opt.hold ? 'hold ' : ''}${RR}.`; },
-    get climb() { return opt.hold ? 'Keep one hand on, let go with the other, look up, grab again. Looking up or <kbd>W</kbd> pulls you higher.' : `Your hands stay on. Look up at the next brick, then ${L} or ${RR} to move that hand to it.`; },
-    get swing() { return opt.hold ? 'Jump and hold <kbd>left</kbd> or <kbd>right mouse</kbd> to catch a pole. <kbd>W</kbd> to swing, <kbd>Space</kbd> to fly.' : `Jump, then ${L} or ${RR} to catch a pole. <kbd>W</kbd> to swing, <kbd>Space</kbd> to fly to the next.`; },
-    get dyno() { return `Only slivers above. Look up and press <kbd>Space</kbd>${opt.hold ? ', keeping both hand buttons held' : ''}: your hands will catch.`; } };
-Object.assign(K, { wallrun: 'Sprint off the edge and brush the wall beside you. You will run along it. Jump off before you drop.', strength: 'The shallower the brick, the faster it burns your grip. Deep ones let you rest. Chalk marks the best line.', traverse: 'Move sideways, hand over hand. Cracked red bricks fall out: do not wait on them.', spires: 'Sprint, and jump at the last moment. Missed? Reach for the edge.', bell: 'Take the rope. Ring the bell.' });
 
 // ---------- frame ----------
 const prev = V(), cur = V(), cc = V(), sp = V(), rel = V(); let acc = 0, lastI = null;
-function simulate(dt) {          // on the tower, landing a storey down counts as a fall
-  if (S.mode === 'play' && !S.dead) { const I = readInput(dt); acc += dt; while (acc >= 1 / 120) { prev.copy(player.pos); player.step(1 / 120, I); I.jump = false; acc -= 1 / 120; S.time += 1 / 120; if (S.mode !== 'play') break; } if (player.ground && player.pos.y < checkpoints[player.cp].p.y - course.drop) event('fall', {}); if (I.jump) input.jump = true; lastI = I; }
-  if (S.dead) { S.fade = Math.min(1, S.fade + dt * 3.4); if (S.fade >= 1) { player.respawn(); prev.copy(player.pos); input.latch = [false, false]; holds.forEach(h => h.mesh && (h.mesh.visible = true)); S.dead = 0; pose.first = true; } } else S.fade = Math.max(0, S.fade - dt * 2);
+function simulate(dt) {
+  if (S.mode === 'play' && !S.dead) { const I = readInput(dt); acc += dt; while (acc >= 1 / 120) { prev.copy(player.pos); player.step(1 / 120, I); I.jump = false; acc -= 1 / 120; S.time += 1 / 120; if (S.mode !== 'play') break; } if (I.jump) input.jump = true; lastI = I; }
+  if (S.dead) { S.fade = Math.min(1, S.fade + dt * 3.4); if (S.fade >= 1) { toCheckpoint(); S.dead = 0; } } else S.fade = Math.max(0, S.fade - dt * 2);
 }
 function frame(dt) {
   gfx.time.value += dt; const t = gfx.time.value, live = S.mode !== 'title';
@@ -221,54 +219,58 @@ function frame(dt) {
   const weak = Math.min(...player.hands.map(h => h.hold ? h.strength : 1)); u.strain.value += ((live ? Math.max(0, 1 - weak / .4) : 0) - u.strain.value) * Math.min(1, dt * 5); u.fade.value = S.fade * S.fade;
   hud(dt); audioFrame(S.speed, Math.max(0, camera.position.y));
 }
+const HOLD_NAMES = { jug: 'Jug', open: 'Edge', half: 'Crimp', full: 'Crimp', tips: 'Crevice', pocket: 'Pocket', crack: 'Crack', pinch: 'Pinch', ledge: 'Ledge', bar: 'Pole', bell: 'Rope' };
 const marks = [$('m0'), $('m1')], arcs = [$('a0'), $('a1')], labels = [$('t0'), $('t1')], mw = V();
 const put = (el, k, v) => { if (el[k] !== v) el[k] = v; };
 function hud(dt) {
   if (S.toast > 0 && (S.toast -= dt) <= 0) $('toast').classList.remove('on');
   if (S.mode !== 'play') return;
-  put($('clock'), 'textContent', clockText(S.time)); put($('alt'), 'textContent', `${Math.max(0, Math.round(player.pos.y))} m`); $('gauge').style.setProperty('--h', Math.max(0, Math.min(1, player.pos.y / course.height)).toFixed(3));
+  put($('clock'), 'textContent', clockText(S.time)); put($('coins'), 'textContent', `${player.got.size}/${coins.length}`); put($('alt'), 'textContent', `${Math.max(0, Math.round(player.pos.y))} m`); $('gauge').style.setProperty('--h', Math.max(0, Math.min(1, player.pos.y / course.height)).toFixed(3));
   player.hands.forEach((h, i) => {
     const s = h.strength, busy = h.hold || s < .985; arcs[i].style.strokeDashoffset = (100 * (1 - s)).toFixed(1); arcs[i].parentNode.style.opacity = busy ? 1 : .28; arcs[i].classList.toggle('low', s < .3);
-    put(labels[i], 'textContent', h.hold ? ((h.hold.label ?? ({ bar: 'Pole', bell: 'Rope' })[h.hold.type]) + (h.hold.crumble ? ', loose' : '')) : '');
+    put(labels[i], 'textContent', !h.hold ? '' : h.hold.crumble ? 'Loose' : HOLD_NAMES[h.hold.type] ?? HOLD_NAMES[h.hold.grip]);
     const show = h.target && (!h.hold || !opt.hold) && !(player.ground && h.target.type === 'ledge'), m = marks[i];
     if (show) { mw.copy(h.tpoint).project(camera); const same = player.hands[1 - i].target === h.target && !player.hands[1 - i].hold && h.tpoint.distanceTo(player.hands[1 - i].tpoint) < .12; const w = ({ ledge: 46, bar: 46, bell: 34 })[h.target.type] ?? Math.round(16 + Math.min(.2, h.target.depth) * 150); m.style.transform = `translate(${((mw.x * .5 + .5) * innerWidth + (same ? (i ? 1 : -1) * 15 : 0)).toFixed(1)}px,${((-mw.y * .5 + .5) * innerHeight).toFixed(1)}px)`; m.style.setProperty('--w', w + 'px'); }
     m.classList.toggle('on', !!show && mw.z < 1);
   });
   const p = player.pos; let tip = ''; for (const [a, b, id] of tips) if (p.x > a.x && p.x < b.x && p.y > a.y && p.y < b.y && p.z > a.z && p.z < b.z) tip = id; if (tip === 'grip' && player.climbing) tip = 'climb';
-  if (tip !== S.tip) { S.tip = tip; $('tip').classList.toggle('on', !!tip); if (tip) $('tip').innerHTML = K[tip]; }
+  if (tip !== S.tip) { S.tip = tip; $('tip').classList.toggle('on', !!tip); if (tip) for (const p of $('tip').children) p.hidden = p.dataset.tip !== tip; }
 }
 
 // ---------- menus ----------
+const showGripMode = () => document.body.classList.toggle('holding', opt.hold); showGripMode();
 const bind = (id, k, get, after) => { const e = $(id); if (e.type === 'checkbox') e.checked = opt[k]; else e.value = opt[k]; e.addEventListener('input', () => { opt[k] = get(e); store.set('opt', opt); after?.(); }); };
-bind('sens', 'sens', e => +e.value); bind('vol', 'vol', e => +e.value, () => setVolume(opt.vol)); bind('quality', 'quality', e => e.value, () => { scale = 1; applyQuality(); }); bind('gripHold', 'hold', e => e.checked, () => (input.latch = [false, false])); bind('invert', 'invert', e => e.checked); bind('third', 'third', e => e.checked);
+bind('sens', 'sens', e => +e.value); bind('vol', 'vol', e => +e.value, () => setVolume(opt.vol)); bind('quality', 'quality', e => e.value, () => { scale = 1; applyQuality(); }); bind('gripHold', 'hold', e => e.checked, () => { input.latch = [false, false]; showGripMode(); }); bind('invert', 'invert', e => e.checked); bind('third', 'third', e => e.checked);
 $('go').onclick = () => play(true); $('cont').onclick = () => { restore(store.get(course.key('run'), {})); prev.copy(player.pos); play(false); };
-{ const r = store.get(course.key('run'), null); if (r?.cp && checkpoints[r.cp]) { $('cont').hidden = false; $('cont').textContent = `Continue: ${checkpoints[r.cp].name}`; } }
+{ const r = store.get(course.key('run'), null); if (r?.cp && checkpoints[r.cp]) { $('cont').hidden = false; $('go').classList.remove('main'); } }
 // The course and the seed are chosen by loading the page again: the address carries them, so it can be shared, and storage does if the address cannot.
-const travel = (id, seed = '') => { store.set('course', id); store.set('seed', seed || null); try { location.hash = seed ? `${id}-${seed}` : id; } catch { /* a frame without an address */ } location.reload(); };
+let leaving = false;
+const travel = (id, seed) => { leaving = true; store.set('course', id); keepSeed(seed); try { location.hash = seed ? `${id}-${seed}` : id; } catch { /* a frame without an address */ } location.reload(); };
 { const tower = course.id === 'tower', name = $('seed'), another = () => travel('tower', freshSeed()), named = () => { const s = clean(name.value); if (s && s !== course.seed) travel('tower', s); else name.value = course.seed; };
   $('toTower').setAttribute('aria-pressed', tower); $('toRuins').setAttribute('aria-pressed', !tower); $('toTower').onclick = () => tower || travel('tower'); $('toRuins').onclick = () => tower && travel('ruins');
-  for (const e of document.querySelectorAll('.tower')) e.hidden = !tower; for (const e of document.querySelectorAll('.ruins')) e.hidden = tower; for (const e of document.querySelectorAll('.another')) e.onclick = another; for (const e of document.querySelectorAll('.seed')) e.textContent = course.seed;
+  document.body.classList.toggle('tower', tower); for (const e of document.querySelectorAll('.another')) e.onclick = another; for (const e of document.querySelectorAll('.seed')) e.textContent = course.seed;
   name.value = course.seed; name.addEventListener('change', named); name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); }); }
-$('resume').onclick = () => play(false); $('restart').onclick = () => play(true); $('again').onclick = () => play(true); $('retry').onclick = () => { player.respawn(); play(false); };
-$('hold').textContent = TOUCH ? '' : 'Works on a trackpad: one click grips and stays. Left click is your left hand, right click (two fingers) is your right.';
-if (best() !== null) $('best').textContent = `Your best: ${clockText(best())}`;
+addEventListener('hashchange', () => { if (!leaving) location.reload(); });
+$('resume').onclick = () => play(false); $('restart').onclick = () => play(true); $('again').onclick = () => play(true); $('retry').onclick = () => { toCheckpoint(); play(false); };
+if (best() !== null) { $('bestTime').textContent = clockText(best()); $('best').hidden = false; }
 
 light(0); applyQuality();
 // compile every shader before the first visible frame, off the main thread where the browser can
 camera.position.copy(course.eye(0)); camera.lookAt(course.look); renderer.setRenderTarget(post.sceneRT); progress(0.88);
 await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 12000))]); progress(0.97);
 renderer.setRenderTarget(null); frame(0.016); post.render(); progress(1);
-$('load').hidden = true; $('go').disabled = false; $('go').textContent = 'Start climbing'; show('title');
+$('load').hidden = true; $('go').disabled = false; $('go').textContent = $('cont').hidden ? 'Start climbing' : 'Start over'; show('title');
 await new Promise(r => window.claude?.hot?.ready ? window.claude.hot.ready(d => { if (d?.playing && d.course === course.key('')) { restore(d); S.mode = 'pause'; show('pause'); } r(); }) : r());
 
 let then = performance.now(), slow = 0, seen = 0;
 const loop = now => {
+  requestAnimationFrame(loop);      // first, so that one bad frame cannot end the game
   if (!window.game.manual) {
     const dt = Math.min(.05, (now - then) / 1000), real = now - then; frame(Math.max(0, dt)); post.render();
     // adaptive resolution: settle at whatever holds a smooth frame rate
     if (opt.quality === 'auto' && real < 200) { slow += real; if (++seen === 70) { const avg = slow / 70; if (avg > 21 && scale > .45) { scale *= avg > 32 ? .75 : .87; applyQuality(); } slow = seen = 0; } }
   }
-  then = now; requestAnimationFrame(loop);
+  then = now;
 };
 window.game = { S, player, pose, climber, scene, input, keys, frame, simulate, post, camera, renderer, play, pause, holds, opt, applyQuality, manual: false };
 prev.copy(player.pos); requestAnimationFrame(loop);

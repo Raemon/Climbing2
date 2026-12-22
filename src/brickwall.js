@@ -1,17 +1,17 @@
 // Hand-laid masonry. `layoutWall` decides where every stone sits, corner by corner, then reads the holds off the result: anywhere
 // a stone stands proud of the one above it, or a joint has opened wide enough for fingers, there is something to grip.
-// The same corners build the mesh and answer `surface`, so hands and feet touch exactly what is drawn.
+// The mesh and `surface` share the same corners, so hands and feet touch what is drawn (`surface` ignores the 12 mm chamfer).
 import * as THREE from 'three';
-import { rng, noise3 } from './gfx.js';
+import { rng, noise3 } from './noise.js';
+import { clamp } from './maths.js';
 
 export const COURSE = 0.3;
 const GAP = 0.006, BEVEL = 0.012, MIN_LIP = 0.035, HOLE = 0.25;
 const POCKET = { w: 0.052, h: 0.044, d: 0.062 }, CRACK = { w: 0.032, d: 0.085 }, PINCH = { w: 0.078, out: 0.078 };
 const MORTAR = -96.5 / 97, LOOSE = 194.5 / 97;   // tones sit mid-step, because the shader floors tone * 97 to seed each brick
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // side -> outward normal, wall plane, start of the u axis, and whether (u, up, out) is left-handed
-const SIDES = {
+export const SIDES = {
   S: b => ({ n: [0, 0, 1], at: b.z1, u0: b.x0, u1: b.x1, flip: false }), N: b => ({ n: [0, 0, -1], at: b.z0, u0: b.x0, u1: b.x1, flip: true }),
   E: b => ({ n: [1, 0, 0], at: b.x1, u0: b.z0, u1: b.z1, flip: true }), W: b => ({ n: [-1, 0, 0], at: b.x0, u0: b.z0, u1: b.z1, flip: false }),
 };
@@ -101,7 +101,8 @@ export function layoutWall({ box, side, foot, route = [] }) {
   const cellAt = (r, u) => { const l = cells[r]; let a = 0, b = l.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (l[m].uL <= u) a = m; else b = m - 1; } return l[a]; };
   const surface = (u, y) => {
     if (u < S.u0 - 0.02 || u > S.u1 + 0.02) return -1;
-    let r = clamp(Math.floor((box.y1 - y) / COURSE), 0, rows - 1); if (r > 0 && y > line(r, u)) r--; else if (r < rows - 1 && y < line(r + 1, u)) r++;
+    let r = clamp(Math.floor((box.y1 - y) / COURSE), 0, rows - 1); const below = box.y1 - r * COURSE - y;      // a course line never strays 5 cm, so the costly noise is only needed near one
+    if (r > 0 && below < 0.05 && y > line(r, u)) r--; else if (r < rows - 1 && below > COURSE - 0.05 && y < line(r + 1, u)) r++;
     if (r === 0 && y > yAt(cellAt(0, u), u, 1)) return -0.6;       // over the top
     let c = cellAt(r, u);
     if (c.c && !c.slot && r > 0 && y > yAt(c, u, 1)) c = cellAt(r - 1, u); else if (c.c && r < rows - 1 && y < yAt(c, u, 0)) c = cellAt(r + 1, u);      // in the joint, the neighbour's face is what is met
@@ -129,15 +130,15 @@ export function layoutWall({ box, side, foot, route = [] }) {
     if (u1 - u0 < 0.05) continue;
     add({ kind: 'lip', u, depth: Math.min(depth, 0.26), width: u1 - u0, gap: COURSE - 0.02, u0, u1, spec: c.seg.lip ? c.seg.spec : null });
   } });
-  return { S, box, units, unit, rows, wall, cells, line, at, seed, lips, route, surface, edge, cellAt };
+  return { S, box, side, rows, cells, at, lips, route, surface, edge, cellAt };
 }
 
 class Bricks {
   constructor(L) { this.L = L; this.pos = []; this.nor = []; this.brick = []; this.chalk = []; this.idx = []; }
   // n is (along, up, out)
   vert(u, y, o, n, tone, shade, chalk = -2) {
-    const { S } = this.L, nx = S.n[0], nz = S.n[2];
-    if (nz) { this.pos.push(u, y, S.at + nz * o); this.nor.push(n[0], n[1], n[2] * nz); } else { this.pos.push(S.at + nx * o, y, u); this.nor.push(n[2] * nx, n[1], n[0]); }
+    const { S, at } = this.L, [nx, , nz] = S.n;
+    this.pos.push(...at(u, y, o)); this.nor.push(...nz ? [n[0], n[1], n[2] * nz] : [n[2] * nx, n[1], n[0]]);
     this.brick.push(tone, shade); this.chalk.push(chalk); return this.pos.length / 3 - 1;
   }
   tri(a, b, c) { this.L.S.flip ? this.idx.push(a, c, b) : this.idx.push(a, b, c); }

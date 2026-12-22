@@ -3,19 +3,17 @@
 // On the wall the climber is a chest hanging from two arms of human length and standing on two feet. A hand cannot simply teleport
 // to a hold: the body first shifts, twists and locks off until the hold is within an arm's length, then the hand goes.
 import * as THREE from 'three';
-import { boxes, holds, holdsNear, loose, checkpoints, coins } from './level.js';
+import { boxes, holds, holdsNear, loose, checkpoints, coins } from './world.js';
+import { BODY, chestFor } from './reach.js';
+import { V, clamp, mix, smooth } from './maths.js';
 
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const UP = V(0, 1, 0), mix = (a, b, t) => a + (b - a) * t;
+const UP = V(0, 1, 0);
 const G = 17, RAD = 0.33, RUN = 6.2, SPRINT = 8.6;
-// A 1.78 m climber. SHOULDER is the height of the shoulder line, ARM is shoulder joint to grip with the arm straight,
-// REACH adds what a shrugged, twisted shoulder gives the hand that is moving. LEG is hip joint to toe.
-export const BODY = { SHOULDER: 1.42, HALF: 0.2, ARM: 0.72, REACH: 0.82, HIP: 0.47, LEG: 0.95, EYE: 1.66, LOCK: 0.13 };
 const { SHOULDER, HALF, ARM, REACH, HIP, LEG, EYE, LOCK } = BODY;
 
 export class Player {
-  constructor(emit = () => {}) {
+  constructor(emit = () => {}, drop = Infinity) {      // drop: landing this far below the checkpoint is a fall
+    this.drop = drop;
     this.emit = emit; this.pos = V(); this.vel = V(); this.cp = 0; this.clock = 0; this.eyeH = EYE;
     this.hands = [0, 1].map(side => ({ side, hold: null, point: V(), normal: V(), strength: 1, want: false, held: false, lock: 0, last: null, lastT: 0, target: null, tpoint: V(), s: 0, reach: null, arrive: 0, load: 0 }));
     this.feet = [0, 1].map(side => ({ side, on: false, step: false, t: 0, dur: 0.25, p: V(), from: V(), n: V(0, 0, 1), q: 0, floor: false, lip: null }));
@@ -28,8 +26,16 @@ export class Player {
     this.leapY = -100; this.mantle = null; this.wall = null; this.wallCool = 0; this.slide = 0; this.ground = true; this.coyote = 0; this.buffer = 0; this.pull = 0; this.height = 1.75;
     this.twist = 0; this.crouch = 0; this.footWait = 0; this.legs = 0; for (const f of this.feet) { f.on = f.step = false; f.lip = null; }
     for (const h of this.hands) { h.hold = null; h.reach = null; h.arrive = 0; h.load = 0; h.held = true; h.strength = 1; h.lock = 0; h.target = null; }
-    for (const h of holds) { h.timer = 0; h.active = true; }
+    for (const h of loose) this.putBack(h);
   }
+
+  putBack(brick) {
+    brick.timer = 0;
+    if (brick.active) return;
+    brick.active = true;
+    this.emit('restore', { hold: brick });
+  }
+
   forward() { return V(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
   right() { return V(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); }
   look() { const c = Math.cos(this.pitch); return V(-Math.sin(this.yaw) * c, Math.sin(this.pitch), -Math.cos(this.yaw) * c); }
@@ -84,7 +90,7 @@ export class Player {
         if (Math.abs(s - other.s) < gap) { s = other.s + want * gap; if (s < lo || s > hi) s = other.s - want * gap; }
         if (s < lo - 1e-6 || s > hi + 1e-6) continue;
       }
-      if (o === h.hold && Math.abs(s - h.s) < 0.3) continue;       // shuffling along the same ledge
+      if (o === h.hold && Math.abs(s - h.s) < 0.3) continue;       // too short a shuffle to be a move
       const p = o.p.clone().addScaledVector(o.t, s), to = p.clone().sub(eye), dist = to.length();
       if (o.n.lengthSq() && to.dot(o.n) > 0.12) continue;             // behind the face
       if (o.type === 'ledge' && this.ground && p.y < this.pos.y + 0.9) continue;
@@ -97,16 +103,9 @@ export class Player {
   }
   // Where would the chest have to be for hand i to touch p while the other hand stays put? Null if no human could.
   plan(i, p, o) {
-    const j = this.hands[1 - i], self = this.hands[i], S = this.mid(), side = i ? HALF : -HALF, wall = this.onWall || !this.climbing && o.n.lengthSq() > 0;
-    const R = this.onWall ? this.T : wall ? UP.clone().cross(o.n).normalize() : this.right(), anchor = j.hold && j.hold.type !== 'bell' ? j : null;
-    const oi = R.clone().multiplyScalar(side), S0 = S.clone(), slack = anchor ? 0 : this.climbing ? (this.feet.some(f => f.on) ? 0.2 : 0) : this.ground ? 0.1 : 0.04, a = anchor && anchor.point, d = V();
-    for (let k = 0; k < 9; k++) {
-      d.copy(p).sub(S).sub(oi); let l = d.length(); if (l > REACH) S.addScaledVector(d, (l - REACH) / l);
-      if (anchor) { d.copy(a).sub(S).add(oi); l = d.length(); if (l > ARM) S.addScaledVector(d, (l - ARM) / l); if (S.y > a.y + LOCK) S.y = a.y + LOCK; }
-      else { d.copy(S).sub(S0); l = d.length(); if (l > slack) S.copy(S0).addScaledVector(d, slack / l); }
-      if (this.onWall) { const out = S.dot(this.N) - this.plane; if (out < 0.36) S.addScaledVector(this.N, 0.36 - out); }
-    }
-    return d.copy(p).sub(S).sub(oi).length() <= REACH + 0.03 ? S : null;
+    const j = this.hands[1 - i], anchor = j.hold && j.hold.type !== 'bell' ? j.point : null, slack = this.climbing ? (this.feet.some(f => f.on) ? 0.2 : 0) : this.ground ? 0.1 : 0.04;
+    const right = this.onWall ? this.T : !this.climbing && o.n.lengthSq() ? UP.clone().cross(o.n).normalize() : this.right();
+    return chestFor(i, p, anchor, this.mid(), { right, slack, N: this.onWall && this.N, plane: this.plane });
   }
   // Start a move. Off the wall the hand just goes; on it, the body has to get there first.
   go(i) {
@@ -162,7 +161,7 @@ export class Player {
       if (h.active && (on || h.timer > 0)) {
         h.timer += on ? dt : -dt * 0.5; if (h.timer < 0) h.timer = 0;
         if (h.timer > 1.9) { h.active = false; h.timer = 0; h.back = this.clock + 5; this.emit('crumble', { hold: h }); this.hands.forEach((k, i) => k.hold === h && this.release(i, 'slip')); }
-      } else if (!h.active && this.clock > h.back) { h.active = true; this.emit('restore', { hold: h }); }
+      } else if (!h.active && this.clock > h.back) this.putBack(h);
     }
 
     // ---- hands. Feet carry weight, so losing them costs grip.
@@ -198,7 +197,7 @@ export class Player {
       const m = this.mantle; m.t += dt / m.dur; const t = Math.min(1, m.t), a = Math.min(1, t * 1.55), b = clamp((t - 0.42) / 0.58, 0, 1);
       if (m.climb) {
         // pull to the chest, press out on straight arms while a foot comes up, then stand over it
-        const e = (x0, x1) => { const q = clamp((t - x0) / (x1 - x0), 0, 1); return q * q * (3 - 2 * q); }, press = m.top - SHOULDER + 0.50, squat = m.top - SHOULDER + 0.70;
+        const e = (x0, x1) => smooth(x0, x1, t), press = m.top - SHOULDER + 0.50, squat = m.top - SHOULDER + 0.70;
         const first = e(0, 0.40), second = e(0.36, 0.64), third = e(0.60, 1), x = 0.30 * e(0.05, 0.42) + 0.34 * e(0.38, 0.68) + 0.36 * e(0.64, 1);
         p.set(mix(m.from.x, m.to.x, x), mix(mix(mix(m.from.y, press, first), squat, second), m.to.y, third), mix(m.from.z, m.to.z, x));
       } else {
@@ -214,7 +213,7 @@ export class Player {
 
     checkpoints.forEach((c, i) => { if (i > this.cp && this.ground && Math.hypot(p.x - c.p.x, p.z - c.p.z) < c.r && Math.abs(p.y - c.p.y) < 1) { this.cp = i; this.emit('checkpoint', { i }); } });
     coins.forEach((c, i) => { if (!this.got.has(i) && c.distanceTo(V(p.x, p.y + 1.1, p.z)) < 1.25) { this.got.add(i); this.emit('coin', { i }); } });
-    if (p.y < Math.max(checkpoints[this.cp].p.y - 15, -17)) this.emit('fall', {});
+    const from = checkpoints[this.cp].p.y; if (p.y < Math.max(from - 15, -17) || this.ground && p.y < from - this.drop) this.emit('fall', {});
   }
 
   climb(dt, I) {
@@ -251,7 +250,7 @@ export class Player {
     const top = held.find(h => h.hold.type === 'ledge' && h.point.y >= hi - 0.05);
     if (I.mz > 0 && top && this.pull > 0.5 && !reach) this.tryMantle(N.clone().negate(), 1.8, 0.2);
   }
-  // Arms do not stretch: keep the chest within an arm's length of every gripping hand, and no higher than a lock-off allows.
+  // Arms do not stretch, and one arm alone cannot lift the chest above a lock-off.
   leash(S, held, v) {
     const d = V();
     for (let k = 0; k < 4; k++) for (const h of held) {
@@ -316,7 +315,7 @@ export class Player {
     const f = best.f; f.from.copy(f.p); f.fresh = !f.on; f.dur = clamp(0.22 + f.from.distanceTo(best.p) * 0.22, 0.24, 0.42); f.p = best.p; f.n.copy(N); f.q = best.q; f.lip = best.lip; f.floor = best.onFloor; f.on = false; f.step = true; f.t = 0;
     this.footWait = need === 1 ? 0.16 : 0.02;
   }
-  // With no movement keys down, the body follows the eyes: look up to pull up, look aside to lean. Lets a trackpad climb alone.
+  // With no movement keys, looking aside leans, looking down lowers and looking up tops out a ledge. Lets a trackpad climb alone.
   lean(I) {
     if (!I.follow || I.mx || I.mz) return I;
     const n = this.hands.reduce((a, h) => h.hold ? a.add(h.normal) : a, V()); if (!n.lengthSq()) return I;

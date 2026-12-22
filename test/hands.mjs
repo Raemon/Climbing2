@@ -1,4 +1,4 @@
-// Puts the drawn hand mesh on every kind of hold, from several arm directions, and measures how far any skin sinks into the stone.
+// Poses the drawn hand on every kind of brick hold and fails a kind whose skin typically sinks over 10 mm into the stone.
 // node test/hands.mjs [holds per kind]
 import './three-hook.mjs';
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ const pose = await makePose(), inv = names.map(n => new THREE.Matrix4().makeTran
 // shortest way out of the stone, in metres
 const WAY = {}; let way = '';
 const depth = (W, p) => { const u = W.u(p), o = W.o(p), hid = (a, b, c) => W.surf(u + a, p.y + b) > o + c; if (!hid(0, 0, 0)) return 0; for (let d = .001; d < .06; d += .0015) { way = !hid(0, d, 0) ? 'up' : !hid(0, 0, d) ? 'out' : !hid(0, -d, 0) ? 'down' : !hid(d, 0, 0) || !hid(-d, 0, 0) ? 'side' : ''; if (way) return d; } return .06; };
-const only = process.env.ONLY, kinds = {}; for (const h of holds) if (h.grip && h.wall && (!only || h.label.includes(only))) (kinds[h.label + (h.fingers < 4 && h.grip !== 'pocket' ? ' x' + h.fingers : '')] ??= []).push(h);
+const only = process.env.ONLY, kinds = {}; for (const h of holds) if (h.grip && h.wall && (!only || h.grip === only)) (kinds[h.grip + (h.fingers < 4 && h.grip !== 'pocket' ? ' x' + h.fingers : '')] ??= []).push(h);
 const worst = []; let bad = 0; console.log('skin inside the stone, mm'.padEnd(30), 'median  p90  worst | tip off the edge, mm | wrist bend');
 for (const [name, list] of Object.entries(kinds)) {
   const D = [], gap = [], bend = []; for (let j = 0; j < Math.min(per, list.length); j++) {

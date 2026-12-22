@@ -2,9 +2,9 @@
 // Mesh, skin and rig derive from MakeHuman assets, released as CC0 1.0 (makehumancommunity.org).
 import * as THREE from 'three';
 import { time } from './gfx.js';
+import { V } from './maths.js';
 
 const TYPES = { u1: Uint8Array, i1: Int8Array, u2: Uint16Array, i2: Int16Array };
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 export function parseClimber(buffer) {
   const n = new DataView(buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, n))), a = {};

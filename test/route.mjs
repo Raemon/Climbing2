@@ -6,6 +6,7 @@
 import './three-hook.mjs';
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
+import { createHash } from 'node:crypto';
 const PACE = +process.env.PACE || 0;      // seconds of thought between moves, to see what stamina is left for someone slower
 const [what, seed, only] = process.argv.slice(2), TOWERS = ['amber-crane', 'misty-stair', 'iron-heron', 'dawn-bell', 'quiet-ladder', 'salt-dragon', 'pale-lantern', 'old-moon'];
 if (what === undefined || what === 'towers') {
@@ -15,9 +16,10 @@ if (what === undefined || what === 'towers') {
   console.log(bad ? `${bad} of ${jobs.length} failed` : 'Every bell can be rung.'); process.exit(bad ? 1 : 0);
 }
 globalThis.chalkline = { course: what === 'tower' ? 'tower' : 'ruins', seed };
-const {Player}=await import('../src/player.js');const {boxes,holds,checkpoints,walls,plan,course}=await import('../src/level.js');
+const {Player}=await import('../src/player.js');const {boxes,holds,checkpoints,walls,plan,course,buildLevel}=await import('../src/level.js'),THREE=await import('three');
+for(const _ of buildLevel(new THREE.Scene()));      // some scenery is solid, and all of it must at least build
 const TOWER=what==='tower',seg=TOWER?+(only??0):+what||0;let falls=0,fin=false,log=[],reason='';
-const P=new Player((e,d)=>{if(e==='fall'){falls++;log.push('FALL @'+P.pos.toArray().map(v=>v.toFixed(1))+' last '+reason);P.respawn();dead=true}if(e==='finish')fin=true;if(e==='checkpoint')log.push('cp'+d.i+' t='+P.clock.toFixed(1));if(e==='release'&&d.why==='slip')log.push('slip y='+P.pos.y.toFixed(1))});
+const P=new Player((e,d)=>{if(e==='fall'){falls++;log.push('FALL @'+P.pos.toArray().map(v=>v.toFixed(1))+' last '+reason);P.respawn();dead=true}if(e==='finish')fin=true;if(e==='checkpoint')log.push('cp'+d.i+' t='+P.clock.toFixed(1));if(e==='release'&&d.why==='slip')log.push('slip y='+P.pos.y.toFixed(1))},course.drop);
 let dead=false;P.cp=seg;P.respawn();
 const I={mx:0,mz:0,jump:false,jumpHeld:false,sprint:true,slide:false,grip:[false,false]};
 let tk=0,pk=0;const step=n=>{for(let i=0;i<(n||1);i++){P.step(1/120,I);I.jump=false;if(PO&&(pk^=1))poseTick();if(process.env.TR&&tk++%12===0)console.log(P.clock.toFixed(1),P.pos.toArray().map(v=>v.toFixed(2)).join(),P.vel.toArray().map(v=>v.toFixed(1)).join(),P.ground?'G':'',P.wall?'W':'',P.mantle?'M':'',P.climbing?'C':'')}};
@@ -26,8 +28,8 @@ const run=(x,z,stop=.35,max=900)=>{I.mz=1;while(max--&&Math.hypot(P.pos.x-x,P.po
 const jumpTo=(ex,ez,x,z)=>{reason='jump to '+x+','+z;run(ex,ez,.25);face(x,z);I.mz=1;I.jump=true;I.jumpHeld=true;step(3);let k=400;while(k--&&!dead&&(!P.ground||P.mantle)){face(x,z);step()}I.jumpHeld=false;I.mz=0};
 const idx=(u,y)=>holds.find(h=>h.key&&h.key[0]===u&&h.key[1]===y);
 const {makePose}=await import('./pose-stub.mjs');const PO=process.env.NOPOSE?null:await makePose(),M={hand:[],foot:[],twist:[],jerk:[],fj:[]};let lastPos=[null,null],lastF=[null,null];
-const poseTick=()=>{PO.update(1/60,P,P.pos,{});P.hands.forEach((h,i)=>{const A=PO.hand[i];if(h.hold&&A.w>=1){if(A.over>.05&&!M.dbg){M.dbg=1;log.push('GAP '+A.over.toFixed(2)+' '+h.hold.type+' arr '+h.arrive.toFixed(2)+' d '+P.shoulder(i).distanceTo(h.point).toFixed(2)+' m '+!!P.mantle+' y '+(h.point.y-P.mid().y).toFixed(2)+' n '+P.onWall)}M.hand.push(Math.max(0,A.over));M.twist.push(Math.abs(A.twist*57.3));if(process.env.TW&&Math.abs(A.twist)>2)console.log('twist',(A.twist*57.3).toFixed(0),h.hold.label,'side',i,'rel',P.shoulder(i).sub(h.point).toArray().map(x=>x.toFixed(2)).join(),'w',A.w.toFixed(2),'sw',(A.sw||0).toFixed(2),'t',P.clock.toFixed(2))}if(lastPos[i]){const sp=A.pos.distanceTo(lastPos[i])*60;M.jerk.push(sp);if(sp>16&&P.onWall)(M.pop??=[]).push(A.key.slice(0,9)+' '+sp.toFixed(0)+' w'+A.w.toFixed(2)+' '+(h.reach?'R':'')+(h.hold?'H':''))}lastPos[i]=A.pos.clone();const L=PO.foot[i],F=P.feet[i];if(P.onWall&&F.on&&L.w>=1)M.foot.push(L.over>.9995?1:0);if(lastF[i])M.fj.push(L.pos.distanceTo(lastF[i])*60);lastF[i]=L.pos.clone()})};
-if(process.env.GT)globalThis.GT=[];let nh=0;const stats={maxArm:0,feetOn:0,n:0,moves:0,tMove:0};
+const poseTick=()=>{PO.update(1/60,P,P.pos,{});P.hands.forEach((h,i)=>{const A=PO.hand[i];if(h.hold&&A.w>=1){if(A.over>.05&&!M.dbg){M.dbg=1;log.push('GAP '+A.over.toFixed(2)+' '+h.hold.type+' arr '+h.arrive.toFixed(2)+' d '+P.shoulder(i).distanceTo(h.point).toFixed(2)+' m '+!!P.mantle+' y '+(h.point.y-P.mid().y).toFixed(2)+' n '+P.onWall)}M.hand.push(Math.max(0,A.over));M.twist.push(Math.abs(A.twist*57.3));if(process.env.TW&&Math.abs(A.twist)>2)console.log('twist',(A.twist*57.3).toFixed(0),h.hold.grip,'side',i,'rel',P.shoulder(i).sub(h.point).toArray().map(x=>x.toFixed(2)).join(),'w',A.w.toFixed(2),'sw',(A.sw||0).toFixed(2),'t',P.clock.toFixed(2))}if(lastPos[i]){const sp=A.pos.distanceTo(lastPos[i])*60;M.jerk.push(sp);if(sp>16&&P.onWall)(M.pop??=[]).push(A.key.slice(0,9)+' '+sp.toFixed(0)+' w'+A.w.toFixed(2)+' '+(h.reach?'R':'')+(h.hold?'H':''))}lastPos[i]=A.pos.clone();const L=PO.foot[i],F=P.feet[i];if(P.onWall&&F.on&&L.w>=1)M.foot.push(L.over>.9995?1:0);if(lastF[i])M.fj.push(L.pos.distanceTo(lastF[i])*60);lastF[i]=L.pos.clone()})};
+let nh=0;const stats={maxArm:0,feetOn:0,n:0,moves:0,tMove:0};
 const watch=()=>{if(!P.onWall)return;for(const h of P.hands)if(h.hold&&h.arrive<=0){const d=P.shoulder(h.side).distanceTo(h.point);if(d>stats.maxArm)stats.maxArm=d}stats.n++;stats.feetOn+=P.feet.filter(f=>f.on||f.step).length/2};
 const tick=()=>{step();watch()};
 const tryHand=(i,h,secs,at)=>{const t0=P.clock;I.grip[i]=false;tick();tick();let t=secs*120;
@@ -79,14 +81,21 @@ const ACT={
   fly(...a.to);run(...a.to,.5)},
  bell:a=>{const v=[a.at[0]-P.pos.x,a.at[1]-P.pos.z],l=Math.hypot(...v);run(a.at[0]-v[0]/l*.9,a.at[1]-v[1]/l*.9,.3);face(...a.at,a.y);step(5);I.grip=[true,true];step(60)}};
 const jumpUp=h=>{reason='dyno '+h.p.y.toFixed(1);const aim=()=>face(h.p.x,h.p.z,h.p.y);I.mz=1;I.mx=0;I.grip=[true,true];aim();step(110);aim();I.jump=true;let k=140;while(k--&&!dead){aim();step();if(P.climbing&&P.hands.some(q=>q.hold===h))break}log.push('dyno '+(P.hands.some(q=>q.hold===h)?'ok':'FAILED'));step(60);nh=P.hands[0].hold?1:0;I.grip=P.hands.map(q=>!!q.hold);I.mz=0};
+// ---- a tower must be what it looks like, and stay what its name says
+const solidTopAt=({x,z},below)=>Math.max(-99,...boxes.filter(b=>x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1&&b.y1<below).map(b=>b.y1));
+const falseFloors=()=>plan.ring.flatMap((sides,l)=>(sides??[]).flatMap((pieces,q)=>pieces.filter(p=>p.kind==='breach'&&p.s1-p.s0>.6&&!plan.slabs.some(({l:storey,q:side,s0,s1})=>storey===l&&(side&3)===q&&s0<(p.s0+p.s1)/2&&s1>(p.s0+p.s1)/2)).filter(p=>solidTopAt(plan.at(q,(p.s0+p.s1)/2,0,(plan.ext[l][q]+plan.ext[l-1][q])/2),plan.Y[l]+.1)>p.top+.6).map(p=>`storey ${l} side ${q} at ${p.s0.toFixed(1)}`)));
+const layoutPrint=()=>createHash('md5').update(JSON.stringify([boxes.map(b=>[b.x0,b.x1,b.z0,b.z1,b.y1]),holds.map(h=>[...h.p])].flat(2).map(v=>+v.toFixed(3)))).digest('hex').slice(0,12);
+const KNOWN={'amber-crane':'224b296e8227'};
+if(TOWER){const pits=falseFloors();if(pits.length){console.error(seed,'has solid air over a drawn pit:',pits.join('; '));process.exit(1)}
+  if(KNOWN[seed]&&KNOWN[seed]!==layoutPrint()){console.error(`${seed} is no longer the same tower (${layoutPrint()}). If that is intended, raise GENERATION in tower.js and update KNOWN here.`);process.exit(1)}}
 let falls0=0;const notes=[];
 if(TOWER){let tries=0;for(let i=seg;i<plan.beats.length;i++){const b=plan.beats[i],t0=P.clock,l0=log.length;dead=false;if(P.cp!==i){notes.push(`beat ${i} ${b.name} starts from checkpoint ${P.cp}`);tries=9}
-  if(tries<3)for(const a of b.acts){I.jumpHeld=I.slide=false;ACT[a.do](a);if(dead||(a.do==='climb'&&!P.climbing))break;if(P.ground&&P.pos.y<checkpoints[P.cp].p.y-course.drop){reason+=' landed below';dead=true;break}}
+  if(tries<3)for(const a of b.acts){I.jumpHeld=I.slide=false;ACT[a.do](a);if(dead||(a.do==='climb'&&!P.climbing))break}
   step(10);const good=!dead&&(i===plan.beats.length-1?fin:P.cp===i+1);if(process.env.V)console.log(i,b.name,good?'ok':'FELL',(P.clock-t0).toFixed(1),log.slice(l0).join(' ; '));
   if(!good){notes.push(`${i} ${b.name}: ${reason} at ${P.pos.toArray().map(v=>v.toFixed(1))} ${log.slice(l0).join(' ; ')}`);if(++tries>=3)break;falls0++;I.grip=[false,false];I.mz=0;P.respawn();step(20);i--}else tries=0;if(only!==undefined)break}}
 else{dead=false;S[seg]();step(10)}
 const ok=!dead&&(TOWER?only!==undefined?P.cp===seg+1:fin:seg===6?fin:P.cp===seg+1);console.log((ok?'PASS':'FAIL'),TOWER?`tower ${seed}: ${plan.beats.length} beats, ${(plan.Y.at(-1)+1.8).toFixed(0)} m, ${falls0} falls${notes.length?'\n   '+notes.join('\n   '):''}`:'zone '+seg,'pos',P.pos.toArray().map(v=>v.toFixed(1)).join(),'time',P.clock.toFixed(1),'arm max',stats.maxArm.toFixed(3),'feet on',(100*stats.feetOn/Math.max(1,stats.n)).toFixed(0)+'%','s/move',(stats.tMove/Math.max(1,stats.moves)).toFixed(2),'|',TOWER?'':log.join(' ; '));
-if(PO&&M.pop)console.log('   pops',M.pop.slice(0,8).join(' | '));if(globalThis.GT){const t=GT.sort((a,b)=>b-a);console.log('   solve ms max',t.slice(0,5).map(x=>x.toFixed(1)).join(),'median',t[t.length>>1].toFixed(2))}if(PO){const q=(a,p)=>{a=[...a].sort((x,y)=>x-y);return a.length?a[Math.min(a.length-1,Math.floor(a.length*p))]:0};console.log('   hand gap mm p95/max',(q(M.hand,.95)*1000).toFixed(0),(q(M.hand,1)*1000).toFixed(0),'| wrist twist p50/p95/max',q(M.twist,.5).toFixed(0),q(M.twist,.95).toFixed(0),q(M.twist,1).toFixed(0),'| feet at full stretch',(100*M.foot.reduce((a,b)=>a+b,0)/Math.max(1,M.foot.length)).toFixed(1)+'%','| hand speed p99/max m/s',q(M.jerk,.99).toFixed(1),q(M.jerk,1).toFixed(1),'| foot speed p99/max',q(M.fj,.99).toFixed(1),q(M.fj,1).toFixed(1))}
+if(PO&&M.pop)console.log('   pops',M.pop.slice(0,8).join(' | '));if(PO){const q=(a,p)=>{a=[...a].sort((x,y)=>x-y);return a.length?a[Math.min(a.length-1,Math.floor(a.length*p))]:0};console.log('   hand gap mm p95/max',(q(M.hand,.95)*1000).toFixed(0),(q(M.hand,1)*1000).toFixed(0),'| wrist twist p50/p95/max',q(M.twist,.5).toFixed(0),q(M.twist,.95).toFixed(0),q(M.twist,1).toFixed(0),'| feet at full stretch',(100*M.foot.reduce((a,b)=>a+b,0)/Math.max(1,M.foot.length)).toFixed(1)+'%','| hand speed p99/max m/s',q(M.jerk,.99).toFixed(1),q(M.jerk,1).toFixed(1),'| foot speed p99/max',q(M.fj,.99).toFixed(1),q(M.fj,1).toFixed(1))}
 // the climber must stay human: arms no longer than they are, hands on their holds
 const sorted = [...M.hand].sort((a, b) => a - b), gap = sorted[Math.floor(sorted.length * .95)] ?? 0;
 if (stats.maxArm > .76) { console.error('arm stretched to', stats.maxArm); process.exit(1); }

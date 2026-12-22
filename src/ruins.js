@@ -1,14 +1,14 @@
 // The ruins: a causeway, a wall run, poles and spires on the way to the bell tower.
 // Everything the player can stand on is an axis-aligned box; everything they can grip is a "hold".
 import * as THREE from 'three';
-import { buildWall } from './brickwall.js';
 import { boxes, holds, walls, checkpoints, coins, tips, addBox as B, addHold as hold, layFace as face, addLedges } from './world.js';
-import { rng, rockMaterial } from './gfx.js';
+import { rockMaterial } from './gfx.js';
+import { rng } from './noise.js';
 import { rockBox, makeKit, lathe } from './kit.js';
+import { V } from './maths.js';
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-export const BELL = V(48.5, 47.2, -24);
+const BELL = V(48.5, 47.2, -24);
 // Where the title camera drifts and looks, what the birds circle, and how tall the climb is.
 export const view = { height: 44, drop: Infinity, steps: 28, birds: V(48, 14, -14), look: V(54, 16, -14), focus: V(44, 8, -8), shadow: 30, eye: a => V(26 + Math.sin(a) * 5, 8.5 + Math.sin(a * .8) * 1.2, 23 - Math.sin(a) * 3) };
 
@@ -83,15 +83,11 @@ export function layout() {
 
 // Generator: yields between steps so the loading bar can move and the tab never freezes.
 export function* build(scene) {
-  const kit = makeKit(scene, rng(11)), { rock, stone, brickwork, wood, iron, gold, tiles, shade, cyl, column, solid, block, arch, banner, string, pine } = kit;
+  const kit = makeKit(scene, rng(11)), { rock, stone, wood, iron, gold, tiles, shade, cyl, column, solid, block, arch, banner, string, pine } = kit;
   for (const b of boxes) { b.mesh = shade(new THREE.Mesh(rockBox(b), b.brick ? rockMaterial({ brick: true, top: b.y1, base: b.face + 0.5 }) : b.mat === 'stone' ? stone : rock)); yield; }
 
   for (const h of holds) if (h.box) h.surface = h.box.mesh;
-  for (const w of walls) {
-    const { geometry, loose } = buildWall(w); shade(new THREE.Mesh(geometry, brickwork));
-    for (const [{ hold: h }, g] of loose) { h.mesh = shade(new THREE.Mesh(g, brickwork)); h.home = h.p.clone(); h.mesh.position.copy(h.p); }
-    yield;
-  }
+  yield* kit.layWalls();
 
   // poles
   for (const h of holds) if (h.type === 'bar') {
@@ -124,10 +120,7 @@ export function* build(scene) {
   };
   roof(48.6, 4.4, 1.9); block(tx, 50, tz, 2.6, 0.9, 2.6); roof(50.8, 2.4, 2.2);
   const fin = shade(new THREE.Mesh(lathe([[0, 0], [.22, 0], [.1, .2], [.26, .45], [.08, .7], [.12, .85], [.02, 1.6], [0, 1.6]], 20), gold)); fin.position.set(tx, 52.8, tz);
-  const bell = new THREE.Group(); bell.position.set(tx, 48.2, tz); scene.add(bell);
-  const bm = new THREE.Mesh(lathe([[0, -.15], [.18, -.16], [.34, -.3], [.4, -.6], [.44, -1], [.62, -1.35], [.66, -1.42], [.58, -1.42], [.36, -1], [.3, -.5], [0, -.4]], 40), new THREE.MeshStandardMaterial({ color: 0xc08a3e, roughness: 0.32, metalness: 1 }));
-  bm.castShadow = true; bell.add(bm);
-  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 2.2, 8), new THREE.MeshStandardMaterial({ color: 0xc63a22, roughness: 1 })); rope.position.y = -1.9; rope.castShadow = true; bell.add(rope);
+  const bell = kit.hangBell(tx, 48.2, tz);
   yield;
 
   banner(39.6, 9.2, -7.5, 1.3, 5.5, 0); banner(31.1, 9.2, -7.5, 1, 4.2, 0);

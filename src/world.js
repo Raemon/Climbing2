@@ -1,12 +1,17 @@
 // The registry every course fills and the simulation reads: solid boxes to stand on, holds to grip, brick faces to climb.
-import * as THREE from 'three';
-import { layoutWall } from './brickwall.js';
-
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
+import { layoutWall, SIDES } from './brickwall.js';
+import { V } from './maths.js';
 
 export const boxes = [], holds = [], walls = [], checkpoints = [], coins = [], tips = [], loose = [];
 
-// ---- solid boxes: x0,x1, z0,z1, top. `face`: above this height the sides stay true to the box so holds sit flush.
+const holdsByHeight = new Map(), BAND_HEIGHT = 2;      // so a tall course costs no more to search than a short one
+
+export function clearWorld() {
+  for (const list of [boxes, holds, walls, checkpoints, coins, tips, loose]) list.length = 0;
+  holdsByHeight.clear();
+}
+
+// ---- solid boxes: x0,x1, z0,z1, top. `face`: below this height the sides erode away.
 const DEEP = -48;
 export function addBox(x0, x1, z0, z1, top, o = {}) {
   const b = { x0, x1, z0, z1, y1: top, y0: o.bottom ?? DEEP, face: o.face ?? top - 1.2, mat: 'rock', grass: 1, ledges: '', ...o };
@@ -19,41 +24,43 @@ const curve = (pts, x) => { if (x <= pts[0][0]) return pts[0][1]; for (let i = 1
 const FINGER = 0.0195;      // room one finger needs along an edge
 export function gradeHold({ kind, depth, width, gap }) {
   const fit = Math.max(1, Math.min(4, Math.floor((width - 0.002) / FINGER))), few = [0, 2.6, 1.7, 1.22, 1][fit];
-  if (kind === 'p') return { grip: 'pocket', label: 'Two-finger pocket', fingers: 2, drain: 0.25 };
-  if (kind === 'k') return { grip: 'crack', label: 'Finger crack', fingers: 4, drain: 0.185 };
-  if (kind === 'n') return { grip: 'pinch', label: 'Pinch', fingers: 4, drain: 0.145 };
-  if (kind === 't') return { grip: 'tips', label: gap < 0.0275 ? 'Fingertip crevice' : 'Finger crevice', fingers: fit, drain: curve([[0.022, 0.36], [0.029, 0.27], [0.038, 0.21]], gap) * few };
-  if (depth >= 0.165) return { grip: 'jug', label: 'Jug, resting', fingers: fit, drain: curve([[0.165, -0.02], [0.2, -0.12]], depth) };
-  if (depth >= 0.095) return { grip: 'open', label: 'Open edge', fingers: fit, drain: curve([[0.095, 0.095], [0.13, 0.05], [0.165, 0.005]], depth) * few };
-  if (depth >= 0.06) return { grip: 'half', label: 'Half crimp', fingers: fit, drain: curve([[0.06, 0.2], [0.075, 0.155], [0.095, 0.11]], depth) * few };
-  return { grip: 'full', label: 'Full crimp', fingers: fit, drain: curve([[0.035, 0.42], [0.045, 0.31], [0.06, 0.225]], depth) * few };
+  if (kind === 'p') return { grip: 'pocket', fingers: 2, drain: 0.25 };
+  if (kind === 'k') return { grip: 'crack', fingers: 4, drain: 0.185 };
+  if (kind === 'n') return { grip: 'pinch', fingers: 4, drain: 0.145 };
+  if (kind === 't') return { grip: 'tips', fingers: fit, drain: curve([[0.022, 0.36], [0.029, 0.27], [0.038, 0.21]], gap) * few };
+  if (depth >= 0.165) return { grip: 'jug', fingers: fit, drain: curve([[0.165, -0.02], [0.2, -0.12]], depth) };
+  if (depth >= 0.095) return { grip: 'open', fingers: fit, drain: curve([[0.095, 0.095], [0.13, 0.05], [0.165, 0.005]], depth) * few };
+  if (depth >= 0.06) return { grip: 'half', fingers: fit, drain: curve([[0.06, 0.2], [0.075, 0.155], [0.095, 0.11]], depth) * few };
+  return { grip: 'full', fingers: fit, drain: curve([[0.035, 0.42], [0.045, 0.31], [0.06, 0.225]], depth) * few };
 }
-const FIXED = { ledge: -0.12, bar: 0.03, bell: 0 };
+const FIXED = { ledge: { grip: 'jug', fingers: 4, drain: -0.12 }, bar: { drain: 0.03 }, bell: { drain: 0 } };
 
-const slabs = new Map(), SLAB = 2;      // holds bucketed by height, so a tall course costs no more than a short one
 export function addHold(p, n, type, o = {}) {
-  const h = { p, n, type, drain: FIXED[type], active: true, timer: 0, ...o };
+  const h = { p, n, type, active: true, timer: 0, ...FIXED[type], ...o };
   h.t = o.t ?? V(0, 1, 0).cross(n).normalize(); h.id = holds.length; holds.push(h); if (h.crumble) loose.push(h);
-  const k = Math.floor(p.y / SLAB); if (!slabs.has(k)) slabs.set(k, []); slabs.get(k).push(h); return h;
+  const band = Math.floor(p.y / BAND_HEIGHT); if (!holdsByHeight.has(band)) holdsByHeight.set(band, []); holdsByHeight.get(band).push(h); return h;
 }
-export function* holdsNear(y) { const k = Math.floor(y / SLAB); for (let i = k - 1; i <= k + 1; i++) yield* slabs.get(i) ?? []; }
+export function* holdsNear(y) { const band = Math.floor(y / BAND_HEIGHT); for (let i = band - 1; i <= band + 1; i++) yield* holdsByHeight.get(i) ?? []; }
 
 // Kinds of hold a route can ask for. Each entry of a route is [position along the wall, height, kind, crumbles].
 export const KINDS = {
   s: { units: 3, depth: 0.2 },      // long deep ledge, rests the hand, fits both hands
   e: { units: 2, depth: 0.135 },    // one brick
   c: { units: 1, depth: 0.075 },    // half brick
-  p: { units: 2, depth: 0.06 },    // two-finger pocket
-  t: { units: 2, depth: 0.075 },    // horizontal crevice for the fingertips
-  k: { units: 2, depth: 0.065 },    // upright crack for the fingers
-  n: { units: 2, depth: 0.078 },    // narrow upright stone to pinch
+  p: { units: 2 },                 // two-finger pocket
+  t: { units: 2 },                 // horizontal crevice for the fingertips
+  k: { units: 2 },                 // upright crack for the fingers
+  n: { units: 2 },                 // narrow upright stone to pinch
 };
-// Lay one face of a box in brick, from its top down to `foot`, around a marked route. Two in five plain route holds are recesses.
+// Two in five plain route holds are gaps in the wall instead of bricks that stick out.
+export const isRecess = (kind, i, crumble) => 'sec'.includes(kind) && !crumble && i % 5 % 2 === 1;
+
+// Lay one face of a box in brick, from its top down to `foot`, around a marked route.
 export function layFace(box, side, foot, route = []) {
-  const wall = layoutWall({ box, side, foot, route: route.map(([u, y, kind, crumble], i) => ({ key: [u, y], u, y, kind, ...KINDS[kind], crumble: !!crumble, inset: 'sec'.includes(kind) && !crumble && i % 5 % 2 === 1 })) });
+  const wall = layoutWall({ box, side, foot, route: route.map(([u, y, kind, crumble], i) => ({ key: [u, y], u, y, kind, ...KINDS[kind], crumble: !!crumble, inset: isRecess(kind, i, crumble) })) });
   for (const l of wall.lips) {
-    const g = gradeHold(l), type = l.depth >= 0.165 ? 'shelf' : l.depth >= 0.09 ? 'edge' : 'crimp', up = l.kind === 'k' || l.kind === 'n';
-    l.hold = addHold(V(...l.p), V(...l.n), type, { ...g, t: up ? V(0, 1, 0) : undefined, hw: up ? 0.09 : l.width < 0.33 ? 0.075 : l.width / 2, solo: l.kind !== 'lip' && l.kind !== 't', kind: l.kind, depth: l.depth, plane: wall.S.at * (l.n[0] + l.n[2]), wall, lip: l, crumble: !!l.spec?.crumble, key: l.spec?.key });
+    const up = l.kind === 'k' || l.kind === 'n';
+    l.hold = addHold(V(...l.p), V(...l.n), 'brick', { ...gradeHold(l), t: up ? V(0, 1, 0) : undefined, hw: up ? 0.09 : l.width < 0.33 ? 0.075 : l.width / 2, solo: l.kind !== 'lip' && l.kind !== 't', kind: l.kind, depth: l.depth, plane: wall.S.at * (l.n[0] + l.n[2]), wall, lip: l, crumble: !!l.spec?.crumble, key: l.spec?.key });
     if (l.hold.crumble) l.cell.gone = () => !l.hold.active;
   }
   walls.push(wall); return wall;
@@ -61,8 +68,7 @@ export function layFace(box, side, foot, route = []) {
 // Top edges of platforms become ledges to hang from; laid faces finish in a coping that stands slightly proud.
 export function addLedges() {
   for (const b of boxes) for (const s of b.ledges) {
-    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, laid = b.brick?.includes(s), o = laid ? 0.065 : 0, y = b.y1 + (laid ? 0.015 : 0), box = laid ? null : b;
-    const [p, n, hw] = { E: [V(b.x1 + o, y, cz), V(1, 0, 0), b.z1 - b.z0], W: [V(b.x0 - o, y, cz), V(-1, 0, 0), b.z1 - b.z0], S: [V(cx, y, b.z1 + o), V(0, 0, 1), b.x1 - b.x0], N: [V(cx, y, b.z0 - o), V(0, 0, -1), b.x1 - b.x0] }[s];
-    addHold(p, n, 'ledge', { hw: hw / 2, box, plane: p.dot(n) - o, grip: 'jug', label: 'Ledge', fingers: 4, depth: undefined, gap: 1, wall: laid ? walls.find(q => q.box === b && q.S.n[0] === n.x && q.S.n[2] === n.z) : null });
+    const { n: [nx, , nz], at, u0, u1 } = SIDES[s](b), laid = b.brick?.includes(s), y = b.y1 + (laid ? 0.015 : 0), out = at + (nx + nz) * (laid ? 0.065 : 0), mid = (u0 + u1) / 2;
+    addHold(nz ? V(mid, y, out) : V(out, y, mid), V(nx, 0, nz), 'ledge', { hw: (u1 - u0) / 2, box: laid ? null : b, plane: at * (nx + nz), wall: laid ? walls.find(q => q.box === b && q.side === s) : null });
   }
 }

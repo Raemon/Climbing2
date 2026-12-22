@@ -1,12 +1,13 @@
 // Scenery both courses are built from: weathered rock, columns, cloth, pines, grass and the spires on the horizon.
 import * as THREE from 'three';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { boxes } from './world.js';
-import { noise3, fbm, rockMaterial, windMaterial } from './gfx.js';
+import { addBox, walls } from './world.js';
+import { buildWall } from './brickwall.js';
+import { rockMaterial, windMaterial } from './gfx.js';
+import { noise3, fbm } from './noise.js';
+import { V } from './maths.js';
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-
-// A box of rock: true to the box above `face`, eroded into the cloud below it.
+// A box of rock, eroded into the cloud below `face`.
 export function rockBox(b) {
   if (b.brick) { const k = s => b.brick.includes(s) ? 0.35 : 0; b = { ...b, x0: b.x0 + k('W'), x1: b.x1 - k('E'), z0: b.z0 + k('N'), z1: b.z1 - k('S') }; }   // make room for the modelled bricks
   const sx = b.x1 - b.x0, sz = b.z1 - b.z0, low = b.y0 < -20 ? -31 : b.y0, sy = b.y1 - low;
@@ -63,14 +64,14 @@ export function makeKit(scene, R) {
     const pts = [[0.52, 0], [0.52, 0.18], [0.44, 0.22], [0.46, 0.34], [0.36, 0.42]], N = 10;
     for (let i = 0; i <= N; i++) pts.push([0.36 - 0.05 * (i / N) ** 1.6, 0.42 + (h - 1) * (i / N)]);
     pts.push([0.36, h - 0.5], [0.46, h - 0.32], [0.5, h - 0.3], [0.5, h - 0.02], [0, h]);
-    const g = new THREE.LatheGeometry(pts.map(a => new THREE.Vector2(...a)), 48), p = g.attributes.position;
+    const g = lathe(pts, 48), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const y = p.getY(i); if (y < 0.44 || y > h - 0.55) continue;
       const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 - 0.07 * Math.abs(Math.sin(a * 8)); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k);
     }
     g.computeVertexNormals(); return g;
   };
-  const solid = (x, z, y0, y1, w) => boxes.push({ x0: x - w, x1: x + w, z0: z - w, z1: z + w, y0, y1, hidden: true });
+  const solid = (x, z, y0, y1, w) => addBox(x - w, x + w, z - w, z + w, y1, { bottom: y0, hidden: true });
   const column = (x, y, z, h) => { const m = shade(new THREE.Mesh(colGeo(h), plaster)); m.position.set(x, y - 0.03, z); solid(x, z, y, y + h, 0.38); };
   const block = (x, y, z, sx, sy, sz, ry = 0) => {
     const m = shade(new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz, 4, 4, 4), stone)), p = m.geometry.attributes.position;
@@ -124,8 +125,22 @@ export function makeKit(scene, R) {
   const coin = mergeGeometries([new THREE.TorusGeometry(.17, .035, 10, 32), new THREE.SphereGeometry(.07, 14, 10)]);
   const hangCoins = coins => coins.map(p => { const m = new THREE.Mesh(coin, gold); m.position.copy(p); m.castShadow = true; scene.add(m); return m; });
 
+  function* layWalls() {
+    for (const w of walls) {
+      const { geometry, loose } = buildWall(w); shade(new THREE.Mesh(geometry, brickwork));
+      for (const [{ hold: h }, g] of loose) { h.mesh = shade(new THREE.Mesh(g, brickwork)); h.home = h.p.clone(); h.mesh.position.copy(h.p); }
+      yield;
+    }
+  }
+  const hangBell = (x, y, z) => {
+    const bell = new THREE.Group(); bell.position.set(x, y, z); scene.add(bell);
+    const bronze = new THREE.Mesh(lathe([[0, -.15], [.18, -.16], [.34, -.3], [.4, -.6], [.44, -1], [.62, -1.35], [.66, -1.42], [.58, -1.42], [.36, -1], [.3, -.5], [0, -.4]], 40), new THREE.MeshStandardMaterial({ color: 0xc08a3e, roughness: 0.32, metalness: 1 }));
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 2.2, 8), new THREE.MeshStandardMaterial({ color: 0xc63a22, roughness: 1 })); rope.position.y = -1.9;
+    bronze.castShadow = rope.castShadow = true; bell.add(bronze, rope); return bell;
+  };
+
   // wind-shaped pines
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x4a2f24, roughness: 1 }), groves = new Map();      // trees and grass in different groves can be culled apart
+  const barkMat = new THREE.MeshStandardMaterial({ color: 0x4a2f24, roughness: 1 }), groves = new Map();      // one mesh per grove, so groves can be culled apart
   const pine = (x, y, z, s, lean, grove = '') => {
     if (!groves.has(grove)) groves.set(grove, [[], []]); const [trunks, tufts] = groves.get(grove);
     const dir = V(Math.cos(lean), 0, Math.sin(lean)), at = (h, o) => V(x, y, z).addScaledVector(dir, o * s).add(V(0, h * s, 0));
@@ -149,7 +164,7 @@ export function makeKit(scene, R) {
     }
   };
 
-  // grass, thickest along edges and in drifts. areas: { x0, x1, z0, z1, y1, grass, y?(x, z) }
+  // grass, thickest along edges and in drifts. areas: { x0, x1, z0, z1, y1, grass }
   const blade = new THREE.BufferGeometry();
   blade.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, -.34, .5, .1, .34, .5, .1, 0, 1, .42], 3));
   blade.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, .2, 0, 1, .2, 0, 1, .2, 0, 1, .2, 0, 1, .2], 3)); blade.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]);
@@ -194,5 +209,5 @@ export function makeKit(scene, R) {
       im.frustumCulled = false; scene.add(im); yield;
     }
   }
-  return { rock, stone, brickwork, plaster, wood, iron, gold, tiles, shade, cyl, column, solid, block, arch, banner, string, hangCloth, lantern, hangCoins, pine, growPines, growGrass, spires, cloth, red, cream };
+  return { rock, stone, wood, iron, gold, tiles, shade, cyl, column, solid, block, arch, banner, string, hangCloth, lantern, hangCoins, layWalls, hangBell, pine, growPines, growGrass, spires, cloth };
 }
