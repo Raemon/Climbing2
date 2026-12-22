@@ -122,7 +122,7 @@ export function layoutWall({ box, side, foot, route = [] }) {
     if (c.kind === 't') { add({ kind: 't', u: (c.uL + c.uR) / 2, depth: c.hole - 0.008, width: c.uR - c.uL - 0.03, gap: c.slot, u0: c.uL + 0.015, u1: c.uR - 0.015, spec: c.spec }); continue; }
     if (!c.c || c.seg.out < -0.1) continue;
     // a proud stone: how far does it stand out from what is above it, along its length?
-    const N = 6, w = (c.uR - c.uL) / N, e = Array.from({ length: N }, (_, k) => { const u = c.uL + (k + 0.5) * w, t = edge(c, u); return t.o - surface(u, t.y + 0.05); }), top = Math.max(...e); if (top < MIN_LIP) continue;
+    const N = Math.ceil((c.uR - c.uL) / 0.015), w = (c.uR - c.uL) / N, e = Array.from({ length: N }, (_, k) => { const u = c.uL + (k + 0.5) * w, t = edge(c, u); return t.o - surface(u, t.y + 0.05); }), top = Math.max(...e); if (top < MIN_LIP) continue;
     let a = e.indexOf(top), b = a; const good = v => v >= Math.max(MIN_LIP, Math.min(top, c.seg.lip && !c.seg.spec.inset ? c.seg.out : 1) * 0.6);
     while (a > 0 && good(e[a - 1])) a--; while (b < N - 1 && good(e[b + 1])) b++;
     const u0 = c.uL + a * w + 0.012, u1 = c.uL + (b + 1) * w - 0.012, u = (u0 + u1) / 2, depth = e.slice(a, b + 1).reduce((x, y) => x + y) / (b - a + 1);
