@@ -182,7 +182,7 @@ export function rockMaterial({ blocks = false, brick = false, wall = false, plas
       .replace('#include <fog_vertex>', `#include <fog_vertex>
         vChalk=aChalk;${wall ? 'vBrick=aBrick;' : ''}${plaster ? 'vWear=aWear;' : ''}${tiles ? 'vTile=aTile;' : ''}{vec3 q=normal;
         #ifdef USE_INSTANCING
-        q=mat3(instanceMatrix)*q;
+        {mat3 im=mat3(instanceMatrix);q=im*(q/vec3(dot(im[0],im[0]),dot(im[1],im[1]),dot(im[2],im[2])));}
         #endif
         vWN=mat3(modelMatrix)*q;}`);
     s.fragmentShader = s.fragmentShader
@@ -225,9 +225,9 @@ export function rockMaterial({ blocks = false, brick = false, wall = false, plas
             if(vBrick.x>1.5){float ck=smoothstep(.62,.74,fi.g);rc=mix(vec3(.40,.085,.055)*(.65+.6*fi.r),vec3(.05,.02,.02),ck*.9);}}
           rc=mix(rc,rc*vec3(.62,.60,.62),smoothstep(.5,.85,big.r)*.45);rc*=vBrick.y;gH=.75*vBrick.y;` : ''}
         ${plaster ? `{float al=tw.x>.5?vFW.z:vFW.x,e=(big.r-.5)*1.7+(md.r-.5)*.95+(fi.r-.5)*.26+.40-vWear,on=smoothstep(0.,.03,e);
-          float sk=texture2D(nTex,vec2(al*.23,vFW.y*.011)).r,sk2=texture2D(nTex,vec2(al*.9+.3,vFW.y*.04)).r;
+          float sk=texture2D(nTex,vec2(al*.045+(md.r-.5)*.03,vFW.y*.012)).r,sk2=texture2D(nTex,vec2(al*.31+(fi.r-.5)*.06,vFW.y*.05)).r;
           vec3 pc=mix(vec3(.60,.44,.31),vec3(.84,.71,.55),smoothstep(.25,.72,md.r*.55+big.b*.45));pc*=(.84+.24*fi.r)*(.93+.14*gr);
-          pc=mix(pc,pc*vec3(.60,.52,.47),smoothstep(.54,.82,sk*.55+sk2*.12+md.r*.33)*smoothstep(.35,.62,big.r)*.8);
+          pc=mix(pc,pc*vec3(.60,.52,.47),smoothstep(.46,.74,sk*.50+sk2*.18+md.r*.32)*smoothstep(.30,.60,big.r)*.8);
           float bd=smoothstep(0.,.02,vFW.y-uBand.x+(fi.r-.5)*.03)*smoothstep(0.,.02,uBand.y-vFW.y+(fi.r-.5)*.03);
           pc=mix(pc,vec3(.42,.075,.045)*(.72+.5*fi.r)*(.8+.4*gr),bd*smoothstep(.30,.42,fi.r+gr*.35));
           float ln=smoothstep(.045,.03,abs(vFW.y-uBand.x+.09))*step(.5,uBand.y);pc=mix(pc,vec3(.40,.09,.05),ln*.8);

@@ -173,7 +173,7 @@ export function makeKit(scene, R) {
   };
 
   // distant spires, in five shapes. `aside` moves the near ones out of the way of the opening view
-  function* spires(cx, cz, aside) {
+  function* spires(cx, cz, aside, { tall = 1, each = 13 } = {}) {
     for (let v = 0; v < 5; v++) {
       const g = new THREE.CylinderGeometry(1, 1, 1, 30, 58, false); g.deleteAttribute('uv'); g.deleteAttribute('normal');
       const gm = mergeVertices(g, 1e-4), p = gm.attributes.position;
@@ -185,10 +185,10 @@ export function makeKit(scene, R) {
         p.setXYZ(i, X * r, y + (n - .5) * .05 * (y > .97 ? 1 : 0), Z * r);
       }
       gm.computeVertexNormals();
-      const im = new THREE.InstancedMesh(gm, rock, 13);
-      for (let i = 0; i < 13; i++) {
+      const im = new THREE.InstancedMesh(gm, rock, each);
+      for (let i = 0; i < each; i++) {
         const near = i < 3, a = R() * 6.28 + v, d = near ? 75 + R() * 60 : 140 + R() * R() * 900, w = near ? 7 + R() * 8 : 14 + R() * 34 + d * .02;
-        const [mx, mz] = near ? aside(a, d) : [0, 0], x = cx + Math.cos(a) * d + mx, z = cz + Math.sin(a) * d + mz, h = (near ? 45 : 60) + R() * (near ? 40 : 95) + d * .05;
+        const [mx, mz] = near ? aside(a, d) : [0, 0], x = cx + Math.cos(a) * d + mx, z = cz + Math.sin(a) * d + mz, h = ((near ? 45 : 60) + R() * (near ? 40 : 95)) * tall + d * .05;
         im.setMatrixAt(i, M.compose(V(x, -46, z), Q.setFromAxisAngle(V(0, 1, 0), R() * 6), V(w, h, w * (.7 + R() * .5))));
       }
       im.frustumCulled = false; scene.add(im); yield;

@@ -301,7 +301,7 @@ export function layout(name) {
   const free = (from, to, cuts) => cuts.reduce((l, [a, b]) => l.flatMap(([x, y]) => b <= x || a >= y ? [[x, y]] : [[x, a], [b, y]].filter(([m, n]) => n - m > 0.9)), [[from, to]]);
   for (let j = 0; j < STOREYS; j++) {
     const L = j + 1, style = { foot: null, cloister: [2.2, 1.1], banners: chance(0.7) ? [1.6, 0.8] : null, timber: [2.6, 1.25], ruin: [1.9, 0.95], sanctum: [2.0, 1.0] }[themes[j]]; if (!style && !(j && !eaves.some(e => e.j === j - 1))) continue;
-    const [reach, drop] = style ?? [1.5, 0.75], list = [0, 1, 2, 3].map(q => {
+    const k = 1.42 - j * 0.07, [reach, drop] = (style ?? [1.5, 0.75]).map(v => v * k), list = [0, 1, 2, 3].map(q => {
       const lo = -ext[j][(q + 3) % 4], hi = ext[j][(q + 1) % 4], b = bays[j], cuts = ring[L][q].filter(p => p.kind === 'breach' || p.kind === 'stump').map(p => [p.s0 - 0.35, p.s1 + 0.35]);
       if (b.q === q) cuts.push([b.s0 - 0.9, b.s1 + 0.9]); for (const w of slabs) if (w.l === L && (w.q & 3) === q) cuts.push([w.s0 - 0.3, w.s1 + 0.3]);
       if (themes[j] === 'ruin') { const m = between(lo, hi); cuts.push([m, m + between(1.5, 4)]); }
