@@ -1,27 +1,14 @@
 // The route. Everything the player can stand on is an axis-aligned box; everything they can grip is a "hold".
 import * as THREE from 'three';
 import { mergeVertices, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { layoutWall, buildWall } from './brickwall.js';
+import { buildWall } from './brickwall.js';
+import { boxes, holds, holdsNear, loose, walls, checkpoints, coins, tips, addBox as B, addHold as hold, layFace as face, addLedges } from './world.js';
 import { rng, noise3, fbm, rockMaterial, windMaterial } from './gfx.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-// Grip strength lost per second (negative rests the hand) against the depth of the lip in metres. Shallow edges burn out fast.
-const DRAIN = [[0.035, 0.42], [0.05, 0.27], [0.075, 0.165], [0.1, 0.1], [0.13, 0.05], [0.165, 0], [0.2, -0.12]];
-export function drainFor(depth) {
-  if (depth <= DRAIN[0][0]) return DRAIN[0][1];
-  for (let i = 1; i < DRAIN.length; i++) { const [d1, v1] = DRAIN[i], [d0, v0] = DRAIN[i - 1]; if (depth < d1) return v0 + (v1 - v0) * (depth - d0) / (d1 - d0); }
-  return DRAIN.at(-1)[1];
-}
-const FIXED = { ledge: -0.12, bar: 0.03, bell: 0 };
+export { boxes, holds, holdsNear, loose, walls, checkpoints, coins, tips };
 
-// ---- solid boxes: x0,x1, z0,z1, top. `face`: above this height the walls stay true to the box so holds sit flush.
-const DEEP = -48;
-export const boxes = [];
-const B = (x0, x1, z0, z1, top, o = {}) => {
-  const b = { x0, x1, z0, z1, y1: top, y0: o.bottom ?? DEEP, face: o.face ?? top - 1.2, mat: 'rock', grass: 1, ledges: '', ...o };
-  boxes.push(b); return b;
-};
 // 1. The causeway
 B(-8, 7, -6, 6, 0, { mat: 'stone', slab: 1.6, ledges: 'E', grass: 0.6 });
 B(9.6, 17, -3, 3, 0, { ledges: 'WE' });
@@ -44,22 +31,6 @@ B(55, 57.6, -28, -20, 28, { ledges: 'E' });
 const TOWER = B(43, 55, -30, -18, 44, { face: 27, brick: 'ES', ledges: 'E' });
 
 // ---- holds
-export const holds = [];
-const hold = (p, n, type, o = {}) => {
-  const h = { p, n, type, drain: FIXED[type], active: true, timer: 0, ...o };
-  h.t = o.t ?? V(0, 1, 0).cross(n).normalize(); h.id = holds.length; holds.push(h); return h;
-};
-// Good holds along the route: [position along the wall, height, size, crumbles]. Two in five are missing or sunken bricks, gripped by the sill.
-const SIZE = { s: [3, 0.2], e: [2, 0.135], c: [1, 0.075] };
-export const walls = [];
-const face = (box, side, foot, list = []) => {
-  const wall = layoutWall({ box, side, foot, route: list.map(([u, y, k, crumble], i) => ({ key: [u, y], u, y, units: SIZE[k][0], depth: SIZE[k][1], crumble: !!crumble, inset: !crumble && i % 5 % 2 === 1 })) });
-  for (const l of wall.lips) {
-    const type = l.depth >= 0.165 ? 'shelf' : l.depth >= 0.09 ? 'edge' : 'crimp';
-    l.hold = hold(V(...l.p), V(...l.n), type, { hw: l.units === 1 ? 0.075 : l.width / 2, depth: l.depth, drain: drainFor(l.depth), plane: wall.S.at * (l.n[0] + l.n[2]), crumble: !!l.spec?.crumble, key: l.spec?.key });
-  }
-  walls.push(wall);
-};
 face(WALL1, 'S', 0.7, [
   [36, 2.8, 's'], [36.5, 3.4, 'e'], [35.9, 4, 's'], [36.5, 4.6, 'e'], [36, 5.2, 's'], [36.6, 5.8, 'e'], [36.1, 6.4, 's'], [36.7, 7, 'e'], [36.2, 7.6, 'e'], [36.8, 8.2, 's'], [36.3, 8.8, 'e'], [36.9, 9.4, 'e'],
   [32.7, 2.8, 'e'], [33.2, 3.4, 'c'], [32.7, 4, 'e'], [33.2, 4.6, 'c'], [32.7, 5.2, 'e'], [33.2, 5.8, 'c'], [32.8, 6.4, 'e'], [33.3, 7, 'c'], [32.8, 7.6, 'e'], [33.3, 8.2, 'c'], [32.8, 8.8, 'e'], [33.3, 9.4, 'c'],
@@ -82,15 +53,10 @@ face(WALL1, 'E', 0.4); face(WALL1, 'W', 0.4); face(WALL3, 'W', 9.4); face(TOWER,
 for (const x of [65.6, 70, 74.4]) hold(V(x, 12.3, -12.9), V(0, 0, 0), 'bar', { t: V(0, 0, 1), hw: 2.4 });
 export const BELL = V(48.5, 47.2, -24);
 hold(V(48.5, 45.55, -24), V(0, 0, 0), 'bell', { t: V(0, 1, 0), hw: 0.3 });
-// top edges of platforms; brick walls finish in a coping that stands slightly proud
-for (const b of boxes) for (const s of b.ledges) {
-  const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, laid = b.brick?.includes(s), o = laid ? 0.065 : 0, y = b.y1 + (laid ? 0.015 : 0), box = laid ? null : b;
-  const [p, n, hw] = { E: [V(b.x1 + o, y, cz), V(1, 0, 0), b.z1 - b.z0], W: [V(b.x0 - o, y, cz), V(-1, 0, 0), b.z1 - b.z0], S: [V(cx, y, b.z1 + o), V(0, 0, 1), b.x1 - b.x0], N: [V(cx, y, b.z0 - o), V(0, 0, -1), b.x1 - b.x0] }[s];
-  hold(p, n, 'ledge', { hw: hw / 2, box, plane: p.dot(n) - o });
-}
+addLedges();
 
 const E = -Math.PI / 2, W = Math.PI / 2;
-export const checkpoints = [
+checkpoints.push(
   { p: V(-4, 0, 0), yaw: E, r: 0, name: 'The causeway' },
   { p: V(34, 1, -2), yaw: -0.5, r: 5, name: 'First wall' },
   { p: V(39.5, 10, -13), yaw: E, r: 4.5, name: 'The long wall' },
@@ -98,18 +64,18 @@ export const checkpoints = [
   { p: V(87.6, 17.5, -15.4), yaw: 0, r: 2.6, name: 'The traverse' },
   { p: V(81, 26, -23.5), yaw: W, r: 5, name: 'Stepping spires' },
   { p: V(56.6, 28, -24), yaw: W, r: 2.4, name: 'Bell tower' },
-];
-export const coins = [
+);
+coins.push(
   V(13.3, 2.2, 0), V(25.2, 1.1, 0), V(33.3, 9.3, -7.3), V(48.5, 11.9, -15.4), V(67.8, 12.9, -12.9),
   V(80.1, 15.6, -14.1), V(85.7, 21.4, -15.3), V(67.8, 28.9, -25), V(55.8, 38.6, -23),
-];
+);
 // [min corner, max corner, tip id]
-export const tips = [
+tips.push(
   [V(-9, -1, -7), V(3, 4, 7), 'move'], [V(3, -1, -7), V(19, 5, 7), 'jump'], [V(19, -1, -4), V(28, 5, 4), 'slide'],
   [V(30, 0, -9), V(42, 3.4, 6), 'grip'], [V(30, 3.4, -9), V(42, 9.9, -6), 'climb'], [V(36, 9.8, -21), V(45, 13, -7), 'wallrun'],
   [V(53, 8.8, -17), V(63, 12, -8), 'swing'], [V(78, 9.5, -15), V(91, 12, -3), 'strength'], [V(78, 17.4, -16.5), V(91, 19, -14.5), 'traverse'],
   [V(83, 21, -16.5), V(86, 24, -14.5), 'dyno'], [V(76, 25.8, -31), V(91, 29, -16), 'spires'], [V(43, 43.8, -31), V(55, 48, -17), 'bell'],
-];
+);
 
 // ================= visuals =================
 function rockBox(b) {

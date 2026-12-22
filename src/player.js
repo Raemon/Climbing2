@@ -3,7 +3,7 @@
 // On the wall the climber is a chest hanging from two arms of human length and standing on two feet. A hand cannot simply teleport
 // to a hold: the body first shifts, twists and locks off until the hold is within an arm's length, then the hand goes.
 import * as THREE from 'three';
-import { boxes, holds, checkpoints, coins } from './level.js';
+import { boxes, holds, holdsNear, loose, checkpoints, coins } from './level.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -69,7 +69,7 @@ export class Player {
     const h = this.hands[i], other = this.hands[1 - i], sh = this.shoulder(i), eye = this.eye(), look = this.look();
     const flying = !this.climbing && !this.ground;               // mid-air, a pole or an edge within reach is caught without precise aim
     let best = null, bestScore = 9; const bp = V();
-    for (const o of holds) {
+    for (const o of holdsNear(sh.y)) {
       if (o.type !== 'ledge' && o.type !== 'bar' && (Math.abs(o.p.y - sh.y) > 1.5 || Math.abs(o.p.x - sh.x) > 1.7 || Math.abs(o.p.z - sh.z) > 1.7)) continue;
       if (this.leapY > -99 && this.vel.y > 0 && (o.drain > 0.06 || o.p.y < this.leapY + 0.8) && o.n.lengthSq()) continue;   // still rising: hold out for something good
       if (o === h.hold && o.type !== 'ledge') continue;
@@ -157,7 +157,7 @@ export class Player {
     this.buffer = I.jump ? 0.13 : this.buffer - dt; this.wallCool -= dt;
 
     // crumbling holds, whether or not anyone is still on them
-    for (const h of holds) if (h.crumble) {
+    for (const h of loose) {
       const on = this.hands.some(k => k.hold === h);
       if (h.active && (on || h.timer > 0)) {
         h.timer += on ? dt : -dt * 0.5; if (h.timer < 0) h.timer = 0;
@@ -214,7 +214,7 @@ export class Player {
 
     checkpoints.forEach((c, i) => { if (i > this.cp && this.ground && Math.hypot(p.x - c.p.x, p.z - c.p.z) < c.r && Math.abs(p.y - c.p.y) < 1) { this.cp = i; this.emit('checkpoint', { i }); } });
     coins.forEach((c, i) => { if (!this.got.has(i) && c.distanceTo(V(p.x, p.y + 1.1, p.z)) < 1.25) { this.got.add(i); this.emit('coin', { i }); } });
-    if (p.y < Math.min(checkpoints[this.cp].p.y - 15, 14) || p.y < -17) this.emit('fall', {});
+    if (p.y < Math.max(checkpoints[this.cp].p.y - 15, -17)) this.emit('fall', {});
   }
 
   climb(dt, I) {
@@ -307,7 +307,7 @@ export class Player {
       const low = Math.max(prefer, floor + 0.02);
       if (floor > prefer - 0.22) offer(sideU(f), floor, this.plane + 0.24, 1, null, true);
       offer(sideU(f), low, this.plane, 0.1, null, false);
-      for (const h of holds) {
+      for (const h of holdsNear(prefer)) {
         if (!h.active || h.depth === undefined || Math.abs(h.p.y - prefer) > 0.55 || Math.abs(h.p.x - S.x) > 1.2 || Math.abs(h.p.z - S.z) > 1.2 || h.n.dot(N) < 0.9 || h.p.y < floor + 0.05) continue;
         const hu = h.p.dot(T), w = Math.max(0, h.hw - 0.04), fu = clamp(sideU(f), hu - w, hu + w); offer(fu, h.p.y, h.p.dot(N) - Math.min(0.035, h.depth * 0.5), clamp(h.depth / 0.11, 0.35, 1), h, false);
       }
