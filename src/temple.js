@@ -165,7 +165,7 @@ export function* buildTemple(scene, plan) {
     }
   }
   yield;
-  paving(K, side[0], -E(K, 3) + 0.3, E(K, 1) - 0.3, -E(K, 2) + 0.3, E(K, 0) - 0.3, Y[K] + 0.004);
+  paving(K, side[0], -E(K - 1, 3) + 0.35, E(K - 1, 1) - 0.35, -E(K - 1, 2) + 0.35, E(K - 1, 0) - 0.35, Y[K] + 0.004);
   // the flanks and the top of each buttress; its front is laid by hand with the bays
   for (const b of bays) if (b.butt) {
     const F = side[b.q], { s0, s1, o, foot, y1 } = b.butt; for (const [s, k] of [[s0, -1], [s1, 1]]) { const G = new Frame([F.x(s, 0), F.z(s, 0)], F.O, F.S.map(v => v * k)); M.to(b.j, `brick.${b.j}`).sheet(G, 5, 10, (u, v) => [mix(b.o - 0.1, o - 0.02, u), mix(foot - 0.2, y1 - 0.05, v), -0.02 - noise3(u * 2, v * 6, s) * 0.05]); M.to(b.j, 'trim'); course(new Frame([0, 0], F.O, F.S), b.o, o - 0.3, y1 - 0.24, y1 + 0.03, k < 0 ? s0 - 0.05 : s1 - 0.36, k < 0 ? s0 + 0.36 : s1 + 0.05, { bevel: 0.03 }); }
