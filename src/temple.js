@@ -48,7 +48,7 @@ export function* buildTemple(scene, plan) {
   const course = (F, s0, s1, y0, y1, o0, o1, { min = 0.5, max = 1.0, gap = 0.012, miss = 0, ...o } = {}) => { for (let s = s0; s < s1 - 0.02;) { let e = Math.min(s1, s + between(min, max)); if (s1 - e < min * 0.6) e = s1; if (!chance(miss)) M.block(F, s + gap / 2, e - gap / 2, y0 + (R() - 0.5) * 0.02, y1 + (R() - 0.5) * 0.02, o0, o1 + (R() - 0.5) * 0.035, o); s = e; } };
   // Stones that knit two faces together at a corner, long and short in turn.
   const quoins = (j, q) => {
-    let long = chance(0.5); for (let y = Y[j] - 0.3; y < Y[j + 1] - 0.5;) {
+    let long = chance(0.5); for (let y = Y[j] + (j ? -0.3 : 1.7); y < Y[j + 1] - 0.5;) {
       const h = between(0.42, 0.66), yy = y + h / 2, a = E(j, q + 1) + lean(j, q + 1, yy), b = E(j, q) + lean(j, q, yy), l = long ? between(0.75, 1.0) : between(0.38, 0.5), m = long ? between(0.38, 0.5) : between(0.75, 1.0);
       if (!chance(0.04)) M.to(j, 'trim').block(side[q], a - l, a + 0.05, y, y + h - 0.012, b - m, b + 0.05, { bevel: 0.03, jig: 0.018 }); long = !long; y += h;
     }
@@ -206,10 +206,10 @@ export function* buildTemple(scene, plan) {
   const F0 = side[0], stack = (b, k) => {      // a standing stone, wider than the floor it carries
     const cs = (b.s0 + b.s1) / 2, co = (b.o0 + b.o1) / 2, hs = (b.s1 - b.s0) / 2, ho = (b.o1 - b.o0) / 2, NA = 84, NY = 46, low = -44;
     const at = (a, y) => { const c = Math.cos(a), d = Math.sin(a), r0 = 1 / ((Math.abs(c) / hs) ** 7 + (Math.abs(d) / ho) ** 7) ** (1 / 7), x = cs + c * r0, z = co + d * r0, down = b.y - y, wob = noise3(c * 2.4 + k * 9, y * 0.05, d * 2.4), st = noise3(3, y * 1.25, 9) * 0.5 + noise3(x * 0.5, y * 2.4, z * 0.5) * 0.5; return r0 * (1 + 0.05 * smooth(0, 1, down)) + 0.1 + noise3(c * 5 + k, 4, d * 5) * 0.5 + smooth(0, 5, down) * (relief(x + k * 13, y, z) * 0.13 * Math.min(hs, ho) - Math.min(hs, ho) * 0.12) - st * 0.42 * smooth(0, 1.2, down) + Math.max(0, down - 13) * (0.10 + 0.1 * wob); };
-    M.to('rock', 'rock').sheet(F0, NA, NY + 5, (_, __, i, j) => { const a = i / NA * Math.PI * 2; if (j < 5) { const t = j / 5; const r = at(a, b.y) * t; return [cs + Math.cos(a) * r, b.y - 0.02 + (noise3((cs + Math.cos(a) * r) * 0.7, 5, (co + Math.sin(a) * r) * 0.7) - 0.5) * 0.07 * (1 - t * 0.5), co + Math.sin(a) * r]; } const y = mix(b.y, low, ((j - 5) / NY) ** 1.5) - (j > 5 ? 0.16 : 0.02), r = at(a, y); return [cs + Math.cos(a) * r, y, co + Math.sin(a) * r]; }, { face: -1 });
+    M.to('rock', 'rock').sheet(F0, NA, NY + 5, (_, __, i, j) => { const a = i / NA * Math.PI * 2; if (j < 5) { const t = j / 5; const r = at(a, b.y) * t; return [cs + Math.cos(a) * r, b.y - 0.02 + (noise3((cs + Math.cos(a) * r) * 0.7, 5, (co + Math.sin(a) * r) * 0.7) - 0.5) * 0.07 * (1 - t * 0.5), co + Math.sin(a) * r]; } const y = mix(b.y, low, ((j - 5) / NY) ** 1.5) - (j > 5 ? 0.16 : 0.02), r = at(a, y); return [cs + Math.cos(a) * r, y, co + Math.sin(a) * r]; });
   };
   plan.islands.forEach((b, k) => {
-    if (b.kind === 'court') core('rock', 0, b.s0, b.s1, b.o0 - 1, b.o1, -34, b.y); else stack(b, k);
+    stack(b.kind === 'court' ? { ...b, o0: b.o0 - 2.5 } : b, k);
     if (b.kind !== 'pillar') { const m = b.kind === 'landing' ? 1.9 : 0.55; paving('rock', F0, b.s0 + m, b.s1 - m, b.o0 + (b.kind === 'court' ? 0 : 0.2), b.o1 - (b.kind === 'landing' ? 2.2 : 0.3), b.y + 0.035, 0.05); }
     if (b.kind === 'causeway') for (const o of [b.s0 + 0.12, b.s1 - 0.5]) course(M.to('rock', 'trim') && new Frame([0, 0], F0.O, F0.S), b.o0 + 0.1, b.o1 - 0.1, b.y - 0.1, b.y + 0.3, o, o + 0.38, { min: 0.6, max: 1.1, miss: 0.25, bevel: 0.05, jig: 0.03 });
   });
@@ -259,6 +259,14 @@ export function* buildTemple(scene, plan) {
     hall(j, G, a, b, y, tall, `plaster.${finish[j] === 'plaster' ? j : Math.max(1, finish.indexOf('plaster'))}`); M.to(j, 'paint').block(G, -a - 0.25, a + 0.25, y - 0.22, y, -b, b + 0.3, { col: DARK });
     for (let x = -a + 0.2; x <= a; x += (a * 2 - 0.4) / 4) { M.to(j, 'paint').block(G, x - 0.11, x + 0.11, y - 0.46, y - 0.22, -b - 0.4, b + 0.45, { col: RED }); M.beam(G, [x, y - 2.7, -b + 0.2], [x, y - 0.42, b - 0.1], 0.17, 0.2, DARK); }
   }
+
+  // ---------- whitewashed stupas, where pilgrims stopped
+  const stupa = (part, G, y, k) => {
+    M.to(part, 'plaster.' + Math.max(1, finish.indexOf('plaster'))); for (const [w, h0, h1] of [[1, -0.6, 0.28], [0.86, 0.28, 0.5], [0.72, 0.5, 0.7]]) M.block(G, -w * k, w * k, y + h0 * k, y + h1 * k, -w * k, w * k, { bevel: 0.03, jig: 0.015, wear: 0.25 });
+    M.turned(G, 0, y + 0.7 * k, 0, [[0.5, 0], [0.62, 0.12], [0.68, 0.36], [0.6, 0.62], [0.36, 0.8], [0, 0.86]].map(([r, h]) => [r * k, h * k]), 20, [0.1]); M.block(G, -0.22 * k, 0.22 * k, y + 1.5 * k, y + 1.78 * k, -0.22 * k, 0.22 * k, { wear: 0.1 });
+    M.to(part, 'paint').turned(G, 0, y + 1.78 * k, 0, Array.from({ length: 15 }, (_, i) => [(0.2 - i * 0.0105) * k * (i % 2 ? 1 : 0.8), i * 0.062 * k]), 10, RED); M.to(part, 'gold').turned(G, 0, y + 2.65 * k, 0, [[0.03, 0], [0.16, 0.05], [0.16, 0.08], [0.05, 0.1], [0.07, 0.2], [0.02, 0.38], [0, 0.4]].map(([r, h]) => [r * k, h * k]), 10);
+  };
+  { const c = plan.islands[0], from = Math.min(c.s1 + 2.2, E(0, 1) - 2.6); for (const [i, k] of [1.1, 0.8, 1.25].entries()) { const s = from + i * 2.8, g = side[0].turn(s, E(0, 0) + 2.2 + i * 0.3, between(-0.2, 0.2)), d = Math.hypot(...g.c), a = Math.atan2(g.c[1], g.c[0]); let y = 0; while (y > -5 && crag(a, y)[0] < d + 0.7) y -= 0.1; if (y > -4.6 && s < E(0, 1) + 1.5) stupa('rock', g, y + 0.1, k); } }
 
   // ---------- the shrine at the summit
   const sh = plan.summit, SH = new Frame([sh.x, sh.z], side[0].S, side[0].O), TOP = 'top'; {

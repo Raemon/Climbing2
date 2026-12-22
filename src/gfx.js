@@ -195,6 +195,7 @@ export function rockMaterial({ blocks = false, brick = false, wall = false, plas
         vec3 wn=normalize(vWN),tw=pow(abs(wn),vec3(5.));tw/=tw.x+tw.y+tw.z;
         ${wall ? 'vec3 bp=vFW+floor(vBrick.x*97.)*vec3(1.7,.9,2.3);' : 'vec3 bp=vFW;'}
         vec4 big=tri(vFW*.028,tw),md=tri(bp*.13,tw),fi=tri(bp*.62,tw);
+        {float away=smoothstep(40.,130.,length(vViewPosition));fi=mix(fi,vec4(.5),away);md=mix(md,vec4(.5),away*.65);}      // far off, fine grain would only show how often it repeats
         float crack=smoothstep(.60,.92,md.g); gG=triG(bp*.13,tw)*${wall ? '.7' : '1.5'}+triG(bp*.62,tw)*1.25+triG(bp*2.3+.3,tw)*.7;vec4 g4=tri(bp*2.3+.3,tw);float gr=g4.r*.6+g4.b*.4;
         ${blocks ? `
         vec2 bu=tw.x>.5?vFW.zy:(tw.y>.5?vFW.xz:vFW.xy); vec2 bs=vec2(1.15,.52);
